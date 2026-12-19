@@ -1,0 +1,50 @@
+name: Auto Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next version
+        id: version
+        shell: bash
+        run: |
+          git fetch --tags --force
+          LATEST=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1)
+          if [ -z "$LATEST" ]; then
+            BASE=$(node -p "require('./package.json').version")
+            NEXT="v${BASE}"
+          else
+            NUM=${LATEST#v}
+            MAJOR=$(echo "$NUM" | cut -d. -f1)
+            MINOR=$(echo "$NUM" | cut -d. -f2)
+            PATCH=$(echo "$NUM" | cut -d. -f3)
+            NEXT="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+          fi
+          echo "tag=${NEXT}" >> "$GITHUB_OUTPUT"
+          echo "Next release: ${NEXT}"
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            --title "${{ steps.version.outputs.tag }}" \
+            --generate-notes
