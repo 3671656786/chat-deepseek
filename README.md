@@ -45,6 +45,20 @@ History import and export in Settings use ZIP archives. After confirmation and s
 
 Settings → Data → Delete all chats clears all local conversations, original attachments, and unsent drafts after confirmation. It stops ongoing replies and returns to a new chat. Your API key and settings are preserved; files already uploaded to the API service are not deleted.
 
+## One-click deploy (no command line needed)
+
+Not comfortable with the terminal? Just run the script: it checks the environment, installs dependencies, builds, and produces a ready-to-share zip.
+
+- **Windows**: double-click `deploy.bat`
+- **macOS / Linux**: run `bash deploy.sh` (or `chmod +x deploy.sh && ./deploy.sh`)
+
+When it finishes:
+
+- `dist/`: the built static site, ready for any static host
+- `chat-deepseek-v<version>-<date>.zip`: unzip and double-click `index.html` to run locally, or share the zip directly
+
+The script installs everything except Node.js itself (install [Node.js 22.12+](https://nodejs.org/) first). Enter your own API key in Settings on first use.
+
 ## Development
 
 | Command       | Description                  |
