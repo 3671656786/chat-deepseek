@@ -2,6 +2,8 @@
 
 English | [简体中文](README.zh-CN.md)
 
+> **Fork notice**: This project is a modified version of [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo), licensed under the MIT License. Original copyright (c) 2026 DeepSeek is retained in [LICENSE](LICENSE). This is an independent fork and is not affiliated with or endorsed by DeepSeek.
+
 A static chat demo powered by the DeepSeek API. No application backend is required: the browser connects directly to the configured API service.
 
 You can [try the app online](https://deepseek-ai.github.io/chat-demo/) or download the archive from [Releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases), extract it, and double-click `index.html` to use it locally without installation or a build. Enter your API key in Settings before your first chat.
