@@ -96,10 +96,11 @@ begin "构建静态站点"
 pnpm build && finish ok "构建完成" || fail_exit "构建失败"
 
 begin "打包分发 zip"
-VERSION=$(node -p "require('./package.json').version")
-DATESTAMP=$(date +%Y%m%d)
-ZIPNAME="chat-deepseek-v${VERSION}-${DATESTAMP}.zip"
-node scripts/package.mjs "$ZIPNAME" && finish ok "$ZIPNAME" || fail_exit "zip 打包失败"
+if ZIPNAME=$(node scripts/package.mjs 2>&1 | sed -n 's/^\[OK\] \([^ ]*\).*/\1/p'); then
+  finish ok "$ZIPNAME"
+else
+  fail_exit "zip 打包失败"
+fi
 
 summary
 

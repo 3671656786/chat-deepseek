@@ -48,13 +48,9 @@ if errorlevel 1 call :fail "构建失败"
 call :ok "构建完成"
 
 call :begin "打包分发 zip"
-for /f "delims=" %%v in ('node -p "require('./package.json').version"') do set VERSION=%%v
-for /f "delims=" %%d in ('node -e "console.log(new Date().toISOString().slice(0,10).replace(/-/g,''))"') do set DATESTAMP=%%d
-set ZIPNAME=chat-deepseek-v!VERSION!-!DATESTAMP!.zip
-node scripts/package.mjs "!ZIPNAME!"
-if errorlevel 1 (
+for /f "tokens=2 delims= " %%v in ('node scripts/package.mjs') do set ZIPNAME=%%v
+if not defined ZIPNAME (
   call :warn "zip 打包失败，但 dist 目录已可直接使用"
-  set ZIPNAME=
 ) else (
   call :ok "!ZIPNAME!"
 )
@@ -70,14 +66,15 @@ exit /b 0
 :begin
 set /a STEPNO+=1
 set "S%STEPNO%_NAME=%~1"
-for /f %%t in ('node -e "console.log(Math.floor(Date.now()/1000))"') do set "S%STEPNO%_START=%%t"
+for /f "tokens=1-3 delims=:.," %%a in ("%time%") do set /a S%STEPNO%_START=%%a*3600+%%b*60+%%c
 echo.
 echo   [%STEPNO%/%TOTAL%] %~1
 exit /b 0
 
 :stamp
-for /f %%t in ('node -e "console.log(Math.floor(Date.now()/1000))"') do set "NOW=%%t"
+for /f "tokens=1-3 delims=:.," %%a in ("%time%") do set /a NOW=%%a*3600+%%b*60+%%c
 set /a DUR=NOW-S%STEPNO%_START
+if !DUR! LSS 0 set /a DUR+=86400
 set "S%STEPNO%_DUR=!DUR!s"
 exit /b 0
 
