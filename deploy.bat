@@ -1,122 +1,108 @@
 @echo off
-chcp 65001 >nul
+chcp 65001 >nul 2>&1
 setlocal enabledelayedexpansion
-title Chat-DeepSeek 一键部署
+title Chat-DeepSeek Deploy
 cd /d "%~dp0"
 
-set TOTAL=6
-set STEPNO=0
+node scripts/deploy-ui.mjs header
+
+set TOTAL=5
+set STEP=0
 set ZIPNAME=
 
-echo.
-echo   ============================================================
-echo      Chat-DeepSeek  一键部署
-echo      从源码到可用成品，自动完成全部步骤
-echo   ============================================================
-echo.
-
-call :begin "检查运行环境"
+rem ---- 1: environment ----
+set /a STEP+=1
+call :tick
+node scripts/deploy-ui.mjs step %STEP% %TOTAL% stepEnv
 node -v >nul 2>nul
-if errorlevel 1 call :fail "未检测到 Node.js，请先安装 22.12 或更高版本"
-for /f "delims=v" %%v in ('node -v') do set NODEV=%%v
-
+if errorlevel 1 (
+  call :fail errNode
+  goto :summary
+)
+for /f "tokens=1 delims=v" %%v in ('node -v') do set NODEV=%%v
 pnpm -v >nul 2>nul
 if errorlevel 1 (
-  echo       - 未检测到 pnpm，正在安装...
+  node scripts/deploy-ui.mjs info pnpmInstalling
   npm install -g pnpm >nul 2>nul
-  if errorlevel 1 call :fail "pnpm 安装失败，请手动执行 npm install -g pnpm"
+  if errorlevel 1 (
+    call :fail errPnpm
+    goto :summary
+  )
 )
 for /f %%p in ('pnpm -v') do set PNPMV=%%p
-call :ok "Node.js !NODEV!  /  pnpm !PNPMV!"
+call :ok envOk 0 !NODEV! !PNPMV!
 
-call :begin "安装项目依赖"
+rem ---- 2: install ----
+set /a STEP+=1
+call :tick
+node scripts/deploy-ui.mjs step %STEP% %TOTAL% stepInstall
 call pnpm install --frozen-lockfile
-if errorlevel 1 call :fail "依赖安装失败，请检查网络后重试"
-call :ok "依赖就绪"
+if errorlevel 1 (
+  call :fail errDeps
+  goto :summary
+)
+call :elapsed_ok depsOk
 
-call :begin "类型检查"
+rem ---- 3: typecheck ----
+set /a STEP+=1
+call :tick
+node scripts/deploy-ui.mjs step %STEP% %TOTAL% stepType
 call pnpm type
 if errorlevel 1 (
-  call :warn "类型检查未通过，仍继续构建"
+  call :elapsed_warn typeWarn
 ) else (
-  call :ok "TypeScript 类型检查通过"
+  call :elapsed_ok typeOk
 )
 
-call :begin "构建静态站点"
+rem ---- 4: build ----
+set /a STEP+=1
+call :tick
+node scripts/deploy-ui.mjs step %STEP% %TOTAL% stepBuild
 call pnpm build
-if errorlevel 1 call :fail "构建失败"
-call :ok "构建完成"
+if errorlevel 1 (
+  call :fail errBuild
+  goto :summary
+)
+call :elapsed_ok buildOk
 
-call :begin "打包分发 zip"
+rem ---- 5: package ----
+set /a STEP+=1
+call :tick
+node scripts/deploy-ui.mjs step %STEP% %TOTAL% stepZip
 for /f "tokens=2 delims= " %%v in ('node scripts/package.mjs') do set ZIPNAME=%%v
 if not defined ZIPNAME (
-  call :warn "zip 打包失败，但 dist 目录已可直接使用"
+  call :elapsed_warn zipWarn
 ) else (
-  call :ok "!ZIPNAME!"
+  call :ok zipMade !ZIPNAME!
 )
 
-call :summary
-
-set /p OPEN="  在浏览器打开构建结果？[Y/N]: "
-if /i "!OPEN!"=="Y" start "" "%cd%\dist\index.html"
+:summary
+node scripts/deploy-ui.mjs summary %STEP% %TOTAL% "%cd%" "!ZIPNAME!"
 echo.
 pause
 exit /b 0
 
-:begin
-set /a STEPNO+=1
-set "S%STEPNO%_NAME=%~1"
-for /f "tokens=1-3 delims=:.," %%a in ("%time%") do set /a S%STEPNO%_START=%%a*3600+%%b*60+%%c
-echo.
-echo   [%STEPNO%/%TOTAL%] %~1
+:tick
+for /f "tokens=1-3 delims=:.," %%a in ("%time%") do set /a T0=%%a*3600+%%b*60+%%c
 exit /b 0
 
-:stamp
-for /f "tokens=1-3 delims=:.," %%a in ("%time%") do set /a NOW=%%a*3600+%%b*60+%%c
-set /a DUR=NOW-S%STEPNO%_START
-if !DUR! LSS 0 set /a DUR+=86400
-set "S%STEPNO%_DUR=!DUR!s"
+:elapsed
+for /f "tokens=1-3 delims=:.," %%a in ("%time%") do set /a T1=%%a*3600+%%b*60+%%c
+set /a ELAPSED=T1-T0
+if !ELAPSED! LSS 0 set /a ELAPSED+=86400
 exit /b 0
 
-:ok
-call :stamp
-set "S%STEPNO%_STATE=OK"
-echo       [OK] %~1  (!DUR!s^)
+:elapsed_ok
+call :elapsed
+node scripts/deploy-ui.mjs ok %~1 !ELAPSED!
 exit /b 0
 
-:warn
-call :stamp
-set "S%STEPNO%_STATE=WARN"
-echo       [!] %~1  (!DUR!s^)
+:elapsed_warn
+call :elapsed
+node scripts/deploy-ui.mjs warn %~1 !ELAPSED!
 exit /b 0
 
 :fail
-call :stamp
-set "S%STEPNO%_STATE=FAIL"
-echo       [X] %~1  (!DUR!s^)
-call :summary
-echo.
-pause
-exit /b 1
-
-:summary
-echo.
-echo   ------------------------------------------------------------
-echo     部署汇总
-echo   ------------------------------------------------------------
-for /l %%i in (1,1,%STEPNO%) do (
-  if "!S%%i_STATE!"=="OK" set ST=[OK]
-  if "!S%%i_STATE!"=="WARN" set ST=[!]
-  if "!S%%i_STATE!"=="FAIL" set ST=[X]
-  echo    %%i. !S%%i_NAME!  !ST!  !S%%i_DUR!
-)
-echo   ------------------------------------------------------------
-echo.
-echo      构建产物: %cd%\dist
-if defined ZIPNAME echo      分发文件: %cd%\!ZIPNAME!
-echo.
-echo      使用: 解压 zip 双击 index.html，或把 dist 部署到静态服务器
-echo      注意: 首次使用需在设置中填入自己的 API Key
-echo      发布: push 到 GitHub 后由 Auto Release 自动发版，可在 Releases 页查看状态
-echo.
+call :elapsed
+node scripts/deploy-ui.mjs fail %~1 !ELAPSED!
 exit /b 0

@@ -1,91 +1,91 @@
 # chat-demo
 
-English | [简体中文](README.zh-CN.md)
+[English](README.en.md) | 简体中文
 
-> **Fork notice**: This project is a modified version of [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo), licensed under the MIT License. Original copyright (c) 2026 DeepSeek is retained in [LICENSE](LICENSE). This is an independent fork and is not affiliated with or endorsed by DeepSeek.
+> **二次开发声明**：本项目基于 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT 协议）修改而来，已保留原作者版权声明 `Copyright (c) 2026 DeepSeek`，详见 [LICENSE](LICENSE)。本仓库为独立分支，与 DeepSeek 官方无关联，亦未获其背书。
 
-A static chat demo powered by the DeepSeek API. No application backend is required: the browser connects directly to the configured API service.
+基于 DeepSeek API 的静态聊天示例。无需应用后端，浏览器直接请求配置的 API 服务。
 
-You can [try the app online](https://deepseek-ai.github.io/chat-demo/) or download the archive from [Releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases), extract it, and double-click `index.html` to use it locally without installation or a build. Enter your API key in Settings before your first chat.
+可以前往 [Releases](https://github.com/3671656786/chat-deepseek/releases) 下载压缩包，解压后双击 `index.html` 在本地使用，无需安装或构建。首次使用时，请在设置中填写 API Key。也可从源码自行构建，见下方「一键部署」。
 
-## Getting started
+## 运行
 
-Install Node.js 22.12+ and pnpm, then run:
+准备 Node.js 22.12+ 和 pnpm：
 
 ```sh
-git clone https://github.com/deepseek-ai/chat-demo.git
-cd chat-demo
+git clone https://github.com/3671656786/chat-deepseek.git
+cd chat-deepseek
 pnpm install
 pnpm dev
 ```
 
-Open http://localhost:8090.
+打开 http://localhost:8090 。
 
-To build the static site:
+生成静态产物：
 
 ```sh
 pnpm build
 ```
 
-The output is written to `dist/`. Deploy it to a static web server or open `dist/index.html` directly. Opening the file directly requires browser support for storage on `file://` pages and an API service that permits their cross-origin requests.
+产物位于 `dist/`，可部署到静态服务器，也可直接打开 `dist/index.html`。直接打开时，浏览器和 API 服务需允许 `file://` 页面的存储与跨域请求。
 
-## Features
+## 功能
 
-- Multiple conversations with automatic titles, renaming, and deletion; edit prompts, regenerate replies, and switch between message branches.
-- Streaming replies, deep thinking, smart search, link reading, and source citations; stop generation or continue eligible replies.
-- Upload, paste, or drag and drop attachments; use voice input and read replies aloud. A live audio spectrum appears in the first row of the input area while recording on mobile.
-- Markdown, syntax highlighting, KaTeX math, and Mermaid diagrams.
-- Simplified Chinese and English, light and dark themes, mobile layouts, location settings, and chat history import and export.
+- 多会话、自动标题、重命名与删除；编辑提问、重新生成和切换消息分支。
+- 流式回答、深度思考、智能搜索、链接阅读与来源引用；支持停止和符合条件的继续生成。
+- 附件上传、粘贴与拖拽，语音输入和回复朗读；移动端录音时输入框首行显示实时频谱。
+- Markdown、代码高亮、KaTeX 公式和 Mermaid 图表。
+- 简体中文与英文、浅色与深色主题、移动端布局、位置设置、历史导入导出。
 
-## Data and storage
+## 数据
 
-Your API key and settings are stored in the browser's localStorage. Conversations and original attachments are stored in IndexedDB. Local data is isolated by browser profile and site origin. Sending messages, uploading attachments, and using speech features sends the relevant content to the configured API service.
+API Key 和设置保存在浏览器 localStorage，会话及附件原件保存在 IndexedDB，本地数据按浏览器用户配置和站点源（origin）隔离。发送对话、上传附件和使用语音功能时，相应内容会提交给配置的 API 服务。
 
-History import and export in Settings use ZIP archives. After confirmation and successful validation, importing replaces all local conversations and attachments. Exports include conversations and locally available original images, but exclude API keys, settings, and original non-image attachments. See the [history import/export documentation (Chinese)](src/services/chat/history/README.md) for the archive format and preservation details.
+设置中的历史导入导出使用 ZIP 格式。导入会在确认并校验成功后替换全部本地会话和附件；导出包含会话与本地可用的图片原件，不包含 API Key、设置或非图片附件原件。格式与保留范围见[历史导入导出](src/services/chat/history/README.md)。
 
-Settings → Data → Delete all chats clears all local conversations, original attachments, and unsent drafts after confirmation. It stops ongoing replies and returns to a new chat. Your API key and settings are preserved; files already uploaded to the API service are not deleted.
+设置 → 数据管理 → 删除所有对话，会在确认后清空全部本地会话、附件原件和未发送的草稿，停止正在生成的回复并回到新对话。API Key 和其他设置保留，已上传到 API 服务的文件不受影响。
 
-## One-click deploy (no command line needed)
+## 一键部署（无需命令行）
 
-Not comfortable with the terminal? Just run the script: it checks the environment, installs dependencies, builds, and produces a ready-to-share zip.
+不需要懂命令行？直接双击脚本，它会自动检查环境、安装依赖、构建并打包出可分发的 zip。脚本带**中文界面、每步进度状态与耗时、末尾汇总表**，失败时会明确停在出错步骤：
 
-- **Windows**: double-click `deploy.bat`
-- **macOS / Linux**: run `bash deploy.sh` (or `chmod +x deploy.sh && ./deploy.sh`)
+- **Windows**：双击 `deploy.bat`（中文输出由内置 Node 脚本渲染，兼容中文系统）
+- **macOS / Linux**：在终端执行 `bash deploy.sh`（或 `chmod +x deploy.sh && ./deploy.sh`）
 
-When it finishes:
+脚本完成后：
 
-- `dist/`: the built static site, ready for any static host
-- `chat-deepseek-v<version>-<date>.zip`: unzip and double-click `index.html` to run locally, or share the zip directly
+- `dist/`：构建好的静态站点，可部署到任意静态服务器
+- `chat-deepseek-v<版本>-<日期>.zip`：解压后双击 `index.html` 即可本地使用，可直接发给别人
 
-The script installs everything except Node.js itself (install [Node.js 22.12+](https://nodejs.org/) first). Enter your own API key in Settings on first use.
+脚本会自动安装 Node.js 之外的依赖（需先自行安装 [Node.js 22.12+](https://nodejs.org/)）；首次使用应用时需在设置中填入自己的 API Key。
 
-## Development
+## 开发
 
-| Command       | Description                  |
-| ------------- | ---------------------------- |
-| `pnpm dev`    | Start the development server |
-| `pnpm build`  | Build into `dist/`           |
-| `pnpm type`   | Run TypeScript type checks   |
-| `pnpm lint`   | Lint with oxlint             |
-| `pnpm format` | Format with oxfmt            |
+| 命令          | 用途                |
+| ------------- | ------------------- |
+| `pnpm dev`    | 启动开发服务器      |
+| `pnpm build`  | 构建到 `dist/`      |
+| `pnpm type`   | TypeScript 类型检查 |
+| `pnpm lint`   | oxlint 检查         |
+| `pnpm format` | oxfmt 格式化        |
 
-[rspack.config.ts](rspack.config.ts) uses `https://api.deepseek.com` by default. Use `createConfig({ apiOrigin, devServer })` to customize the API origin and development server proxy.
+[rspack.config.ts](rspack.config.ts) 默认连接 `https://api.deepseek.com`。`createConfig({ apiOrigin, devServer })` 支持自定义 API 地址和开发服务器代理。
 
-Chat uses `deepseek-flash` by default through Anthropic-compatible Messages / Files APIs. Speech features use ASR / TTS endpoints. Requests include extensions for search, link reading, titles, and `latest_reminder`, so the configured service must support the corresponding capabilities. Supported attachment formats are determined by server-side validation.
+聊天默认使用 `deepseek-flash`，通过 Anthropic 兼容的 Messages / Files API 通信；语音使用 ASR / TTS 接口。请求使用搜索、链接阅读、标题和 `latest_reminder` 等扩展，接入服务需支持相应能力。附件实际支持的格式以服务端校验为准。
 
 ```text
 src/
-  app/                 Application layout, themes, and global styles
-  components/          Chat, settings, Markdown, and other UI components
-  i18n/                English and Chinese translations
+  app/                 应用布局、主题与全局样式
+  components/          聊天、设置、Markdown 等界面组件
+  i18n/                中英文文案
   services/
-    api/               API requests, SSE, and protocol types
-    chat/              Conversations, message branches, storage, and history import/export
-    markdown/          Markdown parsing, syntax highlighting, and diagrams
-    speech/            Audio recording and read-aloud playback
-  utils/               Shared utilities
+    api/               API 请求、SSE 与协议类型
+    chat/              会话、消息分支、本地存储与历史导入导出
+    markdown/          Markdown 解析、代码高亮与图表
+    speech/            录音与朗读
+  utils/               通用工具
 ```
 
-## License
+## 许可证
 
-[MIT](LICENSE). The build copies the license to `dist/LICENSE`; include it when distributing the app. Third-party dependencies are subject to their own licenses.
+[MIT](LICENSE)。构建会将许可证复制到 `dist/LICENSE`，分发时请一并保留；第三方依赖遵循各自的许可证。
