@@ -54,10 +54,25 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 
 脚本完成后：
 
-- `dist/`：构建好的静态站点，可部署到任意静态服务器
-- `chat-deepseek-v<版本>-<日期>.zip`：解压后双击 `index.html` 即可本地使用，可直接发给别人
+- `dist/`：构建好的静态站点
+- `chat-deepseek-v<版本>-<日期>.zip`：可分发的压缩包，解压后双击 `index.html` 即可本地使用
+
+脚本末尾会询问**是否立即启动本地服务**，输入 `y` 即自动打开浏览器预览。
 
 脚本会自动安装 Node.js 之外的依赖（需先自行安装 [Node.js 22.12+](https://nodejs.org/)）；首次使用应用时需在设置中填入自己的 API Key。
+
+## 本地启动（预览构建产物）
+
+构建完成后，用内置的零依赖本地服务器预览 `dist/`：
+
+| 方式 | 操作 |
+| --- | --- |
+| **一键脚本** | Windows 双击 `start.bat`；macOS / Linux 执行 `bash start.sh` |
+| **手动命令** | 在项目根目录执行 `node scripts/serve.mjs` |
+
+启动后浏览器自动打开 **http://localhost:4173**，按 `Ctrl+C` 停止服务。该服务用 Node 内置模块实现，无需额外安装依赖；端口可通过环境变量 `PORT` 修改（如 `PORT=5000 node scripts/serve.mjs`）。
+
+> 说明：直接双击 `dist/index.html` 也能用，但部分浏览器会限制 `file://` 页面的本地存储与跨域请求；用本地服务器可避免这些问题。
 
 ## 开发
 

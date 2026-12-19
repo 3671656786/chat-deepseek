@@ -67,7 +67,11 @@ switch (action) {
     if (zip) out.push(`     分发文件: ${dir}\\${zip}`)
     out.push(
       '',
-      '     使用: 解压 zip 双击 index.html，或把 dist 部署到静态服务器',
+      '     本地启动（本机预览构建产物）:',
+      '       方式一: node scripts/serve.mjs  然后打开 http://localhost:4173',
+      '       方式二: 下方输入 y 直接启动（启动后按 Ctrl+C 停止）',
+      '       方式三: 直接双击 dist/index.html（部分浏览器限制本地存储）',
+      '',
       '     注意: 首次使用需在设置中填入自己的 API Key',
       '     发布: push 到 GitHub 后由 Auto Release 自动发版，可在 Releases 页查看状态',
       '  ------------------------------------------------------------',
@@ -75,5 +79,25 @@ switch (action) {
     )
     break
   }
+  case 'launch':
+    out.push('  是否现在启动本地服务并打开浏览器？[y/N]: ')
+    break
+  case 'launched':
+    out.push('  已启动 http://localhost:4173 —— 按 Ctrl+C 停止服务', '')
+    break
+  case 'startHeader':
+    out.push(
+      '',
+      '  ============================================================',
+      '     Chat-DeepSeek  本地启动',
+      '     服务地址: http://localhost:4173',
+      '     浏览器将自动打开；按 Ctrl+C 停止服务',
+      '  ============================================================',
+      ''
+    )
+    break
+  case 'startNoBuild':
+    out.push('', '  [X] 未找到构建产物 dist/index.html', '      请先双击 deploy.bat 完成构建，再运行本脚本', '')
+    break
 }
 console.log(out.join('\n'))

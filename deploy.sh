@@ -67,7 +67,8 @@ summary() {
   printf '    构建产物: %s/dist\n' "$(pwd)"
   [ -n "$ZIPNAME" ] && printf '    分发文件: %s/%s\n' "$(pwd)" "$ZIPNAME"
   echo ""
-  printf '    %b使用:%b 解压 zip 双击 index.html，或把 dist 部署到静态服务器\n' "$C_BOLD" "$C_NC"
+  printf '    %b本地启动:%b node scripts/serve.mjs 后打开 http://localhost:4173\n' "$C_BOLD" "$C_NC"
+  printf '               (或直接运行 bash start.sh 一键启动)\n'
   printf '    %b注意:%b 首次使用需在设置中填入自己的 API Key\n' "$C_BOLD" "$C_NC"
   printf '    %b发布:%b push 到 GitHub 后由 Auto Release 自动发版，可在 Releases 页查看状态\n' "$C_BOLD" "$C_NC"
   echo ""
@@ -105,12 +106,9 @@ fi
 summary
 
 if [ -t 0 ]; then
-  printf '  在浏览器打开构建结果？[y/N] '
+  printf '  是否现在启动本地服务并打开浏览器？[y/N] '
   read -r ans || ans=''
   case "$ans" in
-    [yY]*)
-      if command -v open >/dev/null 2>&1; then open dist/index.html
-      elif command -v xdg-open >/dev/null 2>&1; then xdg-open dist/index.html
-      fi ;;
+    [yY]*) exec node scripts/serve.mjs ;;
   esac
 fi

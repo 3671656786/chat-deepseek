@@ -54,10 +54,25 @@ Not comfortable with the terminal? Just run the script: it checks the environmen
 
 When it finishes:
 
-- `dist/`: the built static site, ready for any static host
-- `chat-deepseek-v<version>-<date>.zip`: unzip and double-click `index.html` to run locally, or share the zip directly
+- `dist/`: the built static site
+- `chat-deepseek-v<version>-<date>.zip`: a ready-to-share archive; unzip and double-click `index.html` to run locally
+
+The script asks **whether to start the local server right away** — answer `y` to open the browser preview automatically.
 
 The script installs everything except Node.js itself (install [Node.js 22.12+](https://nodejs.org/) first). Enter your own API key in Settings on first use.
+
+## Run locally (preview the build)
+
+Preview `dist/` with the built-in, zero-dependency local server:
+
+| Option | Action |
+| --- | --- |
+| **One-click script** | Windows: double-click `start.bat`; macOS / Linux: run `bash start.sh` |
+| **Manual command** | Run `node scripts/serve.mjs` from the project root |
+
+The browser opens **http://localhost:4173** automatically; press `Ctrl+C` to stop. The server uses only Node built-ins (no extra install). Change the port with the `PORT` env var (e.g. `PORT=5000 node scripts/serve.mjs`).
+
+> You can also double-click `dist/index.html` directly, but some browsers restrict local storage and cross-origin requests on `file://` pages; the local server avoids those limits.
 
 ## Development
 
