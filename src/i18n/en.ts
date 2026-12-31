@@ -223,4 +223,12 @@ export const en = {
   cloudSyncFailed: 'Cloud sync connection failed: {message}',
   accountPfPasswordLogin: 'Or sign in directly with your ParseFlow username and password',
   cloudStorageUsage: 'Cloud storage: {used} MB / {limit} MB',
+  modelSafety: 'Model safety check',
+  modelSafetyDesc: 'When enabled, basic risk control reviews model input and output and returns a refusal marker on risk hits. Enabled by default.',
+  modelSafetyOn: 'Enable check',
+  modelSafetyOff: 'Disable check',
+  modelSafetyWarningTitle: 'Disable model safety check',
+  modelSafetyWarning: 'With the safety check enabled, we provide basic risk control, review model input and output, and return a refusal marker on risk hits. If you provide services to the public, you must keep this enabled and assume obligations for content moderation, LLM registration, and AI labeling.',
+  modelSafetyReadWait: 'Read warning ({seconds}s)',
+  modelSafetyConfirmOff: 'I understand, disable it',
 } satisfies Record<keyof typeof zh, string>

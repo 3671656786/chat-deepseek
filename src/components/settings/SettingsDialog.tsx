@@ -37,6 +37,7 @@ import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { ProviderSettings } from './ProviderSettings.js'
 import { AccountSettings } from './AccountSettings.js'
 import { DeployCommands } from './DeployCommands.js'
+import { SafetySetting } from './SafetySetting.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
 import styles from './Settings.module.css'
 
@@ -130,6 +131,7 @@ const SettingsContent = ({
               <LocaleSetting />
               <TtsVoiceSetting />
               <LocationSetting />
+              <SafetySetting />
             </>
           ) : (
             <>

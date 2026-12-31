@@ -214,4 +214,12 @@ export const zh = {
   cloudSyncFailed: '云端保存连接失败：{message}',
   accountPfPasswordLogin: '或使用 ParseFlow 账号密码直接登录',
   cloudStorageUsage: '云端存储：{used} MB / {limit} MB',
+  modelSafety: '模型安全校验',
+  modelSafetyDesc: '开启安全校验参数后，我们将提供基础风控，审核模型输入输出，命中风险时返回拒答标识。默认开启。',
+  modelSafetyOn: '开启校验',
+  modelSafetyOff: '关闭校验',
+  modelSafetyWarningTitle: '关闭模型安全校验',
+  modelSafetyWarning: '开启安全校验参数后，我们将提供基础风控，审核模型输入输出，命中风险时返回拒答标识。如您对外提供应用服务，请务必开启该参数，并承担内容安全审核、大模型登记、AI 标识等义务。',
+  modelSafetyReadWait: '请阅读警告 ({seconds}s)',
+  modelSafetyConfirmOff: '我已了解，确认关闭',
 } as const
