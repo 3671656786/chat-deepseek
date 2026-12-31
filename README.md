@@ -87,7 +87,7 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 
 安全与稳定设计：
 
-- **数据目录不覆盖**：`server/data/`（账号、密钥、日志）已 gitignore，脚本永不删除或覆盖；检测到本地未提交改动时自动跳过代码覆盖。
+- **数据目录不覆盖**：`server/data/`（账号、密钥、日志）与 `.env` 已 gitignore，脚本永不删除或覆盖；若 tracked 源码有本地未提交改动，会先备份到 `server/data/local-backup-<时间>/` 再还原并继续更新（设 `AUTO_UPDATE_KEEP_LOCAL=1` 可改为跳过覆盖）。
 - **完整历史克隆**：不用 `--depth=1`，避免后续 push 缺少对象；明确合并 `origin/main`，不 `reset --hard`。
 - **下载源回退**：GitHub 直连失败自动切 `gh-proxy.com`；依赖安装失败自动切 npmmirror 镜像。
 - **PM2 支持**：有 PM2 时通过 `ecosystem.config.cjs` 启动并 `pm2 save`，无 PM2 时回退内置后台进程；重启前等待端口释放，启动后以 `/api/health` 校验。

@@ -85,7 +85,7 @@ Cross-platform scripts modeled after ParseFlow: pull updates â†’ install deps â†
 
 Commands: `install` / `update`, `start`, `stop`, `restart`, `status`, `pm2`.
 
-Safety design: `server/data/` (accounts, secret, logs) is gitignored and never overwritten; local uncommitted edits are protected; clones use full history (no `--depth=1`); GitHub failures fall back to `gh-proxy.com`, dependency installs fall back to npmmirror; PM2 is used via `ecosystem.config.cjs` when available, with `/api/health` verification after restart.
+Safety design: `server/data/` (accounts, secret, logs) and `.env` are gitignored and never overwritten; local edits to tracked source files are backed up to `server/data/local-backup-<timestamp>/` before restoring and continuing the update (set `AUTO_UPDATE_KEEP_LOCAL=1` to skip instead); clones use full history (no `--depth=1`); GitHub failures fall back to `gh-proxy.com`, dependency installs fall back to npmmirror; PM2 is used via `ecosystem.config.cjs` when available, with `/api/health` verification after restart.
 
 ## Backend & model providers
 
