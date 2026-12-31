@@ -7,9 +7,24 @@ export type Locale = 'zh-CN' | 'en-US'
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
 
-/** 本机设置，存 localStorage：API Key、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
+/** 模型接入配置：预设模板或自定义 API */
+export type ProviderConfig = {
+  template: string
+  protocol: 'anthropic' | 'openai'
+  baseUrl: string
+  model: string
+}
+
+/** 云端账号信息 */
+export type AccountUser = { id: string; username: string }
+
+/** 本机设置，存 localStorage：API Key、模型接入、账号、语言、主题、位置、朗读音色、开关等 */
 type Settings = {
   apiKey: string | null
+  provider: ProviderConfig
+  accountToken: string | null
+  accountUser: AccountUser | null
+  cloudSync: boolean
   locale: Locale
   themePreference: ThemePreference
   location: UserLocation | null
@@ -19,8 +34,19 @@ type Settings = {
   siderCollapsed: boolean
 }
 
+const DEFAULT_PROVIDER: ProviderConfig = {
+  template: 'deepseek',
+  protocol: 'anthropic',
+  baseUrl: 'https://api.deepseek.com',
+  model: 'deepseek-flash',
+}
+
 const KEYS = {
   apiKey: 'chat-demo:api-key',
+  provider: 'chat-demo:provider',
+  accountToken: 'chat-demo:account-token',
+  accountUser: 'chat-demo:account-user',
+  cloudSync: 'chat-demo:cloud-sync',
   locale: 'chat-demo:locale',
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
@@ -29,6 +55,15 @@ const KEYS = {
   search: 'chat-demo:search',
   siderCollapsed: 'chat-demo:sider-collapsed',
 } as const
+
+const readJson = <T>(key: string, fallback: T): T => {
+  try {
+    const raw = read(key)
+    return raw ? (JSON.parse(raw) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
 
 const read = (key: string) => {
   try {
@@ -89,6 +124,10 @@ const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide'
 
 export const useSettings = create<Settings>(() => ({
   apiKey: read(KEYS.apiKey),
+  provider: { ...DEFAULT_PROVIDER, ...readJson<Partial<ProviderConfig>>(KEYS.provider, {}) },
+  accountToken: read(KEYS.accountToken),
+  accountUser: readJson<AccountUser | null>(KEYS.accountUser, null),
+  cloudSync: read(KEYS.cloudSync) === 'true',
   locale: initialLocale(),
   location: initialLocation(),
   themePreference: initialThemePreference(),
@@ -122,6 +161,32 @@ export const setTtsVoice = (ttsVoice: TtsVoice) => {
 export const setApiKey = (apiKey: string | null) => {
   write(KEYS.apiKey, apiKey)
   useSettings.setState({ apiKey })
+}
+
+export const setProvider = (provider: ProviderConfig) => {
+  write(KEYS.provider, JSON.stringify(provider))
+  useSettings.setState({ provider })
+}
+
+export const setAccount = (token: string | null, user: AccountUser | null) => {
+  write(KEYS.accountToken, token)
+  write(KEYS.accountUser, user ? JSON.stringify(user) : null)
+  if (!user) {
+    write(KEYS.cloudSync, null)
+  }
+  useSettings.setState({
+    accountToken: token,
+    accountUser: user,
+    cloudSync: user ? useSettings.getState().cloudSync : false,
+  })
+}
+
+export const setCloudSync = (cloudSync: boolean) => {
+  if (!useSettings.getState().accountToken) {
+    return
+  }
+  write(KEYS.cloudSync, String(cloudSync))
+  useSettings.setState({ cloudSync })
 }
 
 export const setThinking = (thinking: boolean) => {

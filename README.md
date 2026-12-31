@@ -61,18 +61,27 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 
 脚本会自动安装 Node.js 之外的依赖（需先自行安装 [Node.js 22.12+](https://nodejs.org/)）；首次使用应用时需在设置中填入自己的 API Key。
 
-## 本地启动（预览构建产物）
+## 本地启动（含后端）
 
-构建完成后，用内置的零依赖本地服务器预览 `dist/`：
+构建完成后，启动零依赖后端服务（同时托管 `dist/` 与 `/api/*`）：
 
 | 方式 | 操作 |
 | --- | --- |
 | **一键脚本** | Windows 双击 `start.bat`；macOS / Linux 执行 `bash start.sh` |
-| **手动命令** | 在项目根目录执行 `node scripts/serve.mjs` |
+| **手动命令** | 在项目根目录执行 `node server/index.mjs` |
 
-启动后浏览器自动打开 **http://localhost:4173**，按 `Ctrl+C` 停止服务。该服务用 Node 内置模块实现，无需额外安装依赖；端口可通过环境变量 `PORT` 修改（如 `PORT=5000 node scripts/serve.mjs`）。
+启动后浏览器自动打开 **http://localhost:3000**，按 `Ctrl+C` 停止。端口可用 `PORT` 环境变量修改（如 `PORT=5000 node server/index.mjs`）。纯静态预览仍可用 `node scripts/serve.mjs`（默认 4173）。
 
-> 说明：直接双击 `dist/index.html` 也能用，但部分浏览器会限制 `file://` 页面的本地存储与跨域请求；用本地服务器可避免这些问题。
+## 后端与模型接入
+
+后端位于 `server/`，仅使用 Node 内置模块，无需额外依赖：
+
+- **自定义 API**：设置 →「模型接入」可选预设模板（DeepSeek / OpenAI / Anthropic / 自定义 OpenAI 兼容 / 自定义 Anthropic 兼容），或填写自定义 API 地址、协议、模型名；API Key 仍在「数据管理」中填写。请求经 `X-Provider-Config` 传给后端网关，Key 不落盘到服务器。
+- **跨模型兼容**：后端网关把 OpenAI / Anthropic 两类上游统一转换为前端现有的 Anthropic SSE 事件流；会话以统一格式（`schemaVersion: 1`）保存，切换模型后可继续对话。
+- **账号与云端保存**：设置 →「账号与云端」注册/登录后可使用云端保存。后端已提供注册、登录（JWT）、`/api/cloud/*` 鉴权接口骨架，账号存于 `server/data/users.json`（已 gitignore）。
+- **云端保存预留**：第 6 项需求「调用另一个项目的 API」尚未实现。云端存储通过 `server/store.mjs` 的 `setCloudStore(adapter)` 注入，未配置时 `/api/cloud/*` 返回 `501 CLOUD_NOT_CONFIGURED`。接入时在 `server/index.mjs` 启动前调用 `setCloudStore({ handle({ method, path, query, userId, body }) { ... } })` 即可，无需改动鉴权与前端。
+
+> 静态部署模式：若不需要后端，可用 `createConfig({ apiOrigin: 'https://api.deepseek.com' })` 构建后部署 `dist/`，此时账号与云端保存不可用。
 
 ## 开发
 

@@ -94,8 +94,8 @@ node scripts/deploy-ui.mjs launch
 set "ANS="
 set /p "ANS="
 if /i "!ANS!"=="y" (
-  start "Chat-DeepSeek Local" cmd /k "node scripts/serve.mjs"
-  start "" http://localhost:4173
+  start "Chat-DeepSeek Local" cmd /k "node server/index.mjs"
+  start "" http://localhost:3000
   node scripts/deploy-ui.mjs launched
 )
 echo DONE >> "%LOG%"

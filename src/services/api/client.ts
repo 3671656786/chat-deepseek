@@ -1,5 +1,6 @@
 import { translate, type TranslationMessage } from '../../i18n/index.js'
 import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
+import { useSettings } from '../settings.js'
 import { readMessageEvent } from './parseEvent.js'
 import { readServerSentEvents } from './sse.js'
 import type {
@@ -10,12 +11,25 @@ import type {
   MessageStreamEvent,
 } from './types.js'
 
-/** 构建期 API 地址，默认 https://api.deepseek.com；本地开发支持开发服务器代理 */
+/** 构建期 API 地址：默认空串（同源后端网关）；静态部署时由 rspack apiOrigin 注入 */
 export const API_ORIGIN = __API_ORIGIN__
 /** Anthropic 兼容接口的前缀 */
 const ANTHROPIC_BASE_URL = `${API_ORIGIN}/anthropic/v1`
 /** 引用 Files API 上传的图片、调用 Anthropic 兼容 Files API 时必须携带 */
 const FILES_BETA = 'files-api-2025-04-14'
+
+/** 将当前模型接入配置传给后端网关，由其完成协议适配与转发 */
+const gatewayHeaders = (): Record<string, string> => {
+  const { provider, apiKey, accountToken } = useSettings.getState()
+  const config = { ...provider, apiKey }
+  return {
+    'X-Provider-Config': btoa(unescape(encodeURIComponent(JSON.stringify(config)))).replace(
+      /\+/g,
+      '-'
+    ).replace(/\//g, '_').replace(/=+$/, ''),
+    ...(accountToken ? { Authorization: `Bearer ${accountToken}` } : {}),
+  }
+}
 
 export type ApiErrorKind =
   /** 非 2xx 响应 */
@@ -94,7 +108,7 @@ const anthropicHeaders = (apiKey: string, beta: boolean): Record<string, string>
 export const verifyApiKey = async (apiKey: string, signal?: AbortSignal): Promise<void> => {
   await request(`${API_ORIGIN}/models`, {
     method: 'GET',
-    headers: { Authorization: `Bearer ${apiKey}` },
+    headers: { ...gatewayHeaders(), Authorization: `Bearer ${apiKey}` },
     signal,
   })
 }
@@ -116,7 +130,7 @@ export const uploadFile = async (
   form.append('file', purpose === null ? await resizeUploadImage(file, signal) : file)
   const response = await request(`${ANTHROPIC_BASE_URL}/files`, {
     method: 'POST',
-    headers: anthropicHeaders(apiKey, true),
+    headers: { ...gatewayHeaders(), ...anthropicHeaders(apiKey, true) },
     body: form,
     signal,
   })
@@ -127,7 +141,7 @@ export const uploadFile = async (
 export const deleteFile = async (apiKey: string, fileId: string): Promise<void> => {
   await request(`${ANTHROPIC_BASE_URL}/files/${encodeURIComponent(fileId)}`, {
     method: 'DELETE',
-    headers: anthropicHeaders(apiKey, true),
+    headers: { ...gatewayHeaders(), ...anthropicHeaders(apiKey, true) },
   })
 }
 
@@ -150,6 +164,7 @@ export async function* streamMessage(
   const response = await request(`${ANTHROPIC_BASE_URL}/messages`, {
     method: 'POST',
     headers: {
+      ...gatewayHeaders(),
       ...anthropicHeaders(apiKey, hasFile(body)),
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',

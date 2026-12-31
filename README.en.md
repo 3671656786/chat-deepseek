@@ -61,18 +61,27 @@ The script asks **whether to start the local server right away** — answer `y` 
 
 The script installs everything except Node.js itself (install [Node.js 22.12+](https://nodejs.org/) first). Enter your own API key in Settings on first use.
 
-## Run locally (preview the build)
+## Run locally (with backend)
 
-Preview `dist/` with the built-in, zero-dependency local server:
+Start the zero-dependency backend, which serves both `dist/` and `/api/*`:
 
 | Option | Action |
 | --- | --- |
 | **One-click script** | Windows: double-click `start.bat`; macOS / Linux: run `bash start.sh` |
-| **Manual command** | Run `node scripts/serve.mjs` from the project root |
+| **Manual command** | Run `node server/index.mjs` from the project root |
 
-The browser opens **http://localhost:4173** automatically; press `Ctrl+C` to stop. The server uses only Node built-ins (no extra install). Change the port with the `PORT` env var (e.g. `PORT=5000 node scripts/serve.mjs`).
+The browser opens **http://localhost:3000** automatically; press `Ctrl+C` to stop. Change the port with `PORT` (e.g. `PORT=5000 node server/index.mjs`). For static-only preview, use `node scripts/serve.mjs` (port 4173).
 
-> You can also double-click `dist/index.html` directly, but some browsers restrict local storage and cross-origin requests on `file://` pages; the local server avoids those limits.
+## Backend & model providers
+
+The backend in `server/` uses only Node built-ins:
+
+- **Custom APIs**: Settings → Model API lets you pick a preset (DeepSeek / OpenAI / Anthropic / custom OpenAI-compatible / custom Anthropic-compatible) or enter a custom base URL, protocol, and model name. The API key stays in Settings → Data and is passed via `X-Provider-Config`, never persisted on the server.
+- **Cross-model compatibility**: The gateway converts OpenAI / Anthropic upstreams into the app's existing Anthropic SSE event format. Sessions use a canonical format (`schemaVersion: 1`), so switching models keeps the conversation usable.
+- **Accounts & cloud sync**: Settings → Account & Cloud provides sign-up / sign-in (JWT). `/api/cloud/*` is auth-protected; users are stored in `server/data/users.json` (gitignored).
+- **Cloud sync reserved**: Integration with your other project's API is intentionally left unimplemented. Inject an adapter via `setCloudStore(adapter)` in `server/store.mjs`; until configured, `/api/cloud/*` returns `501 CLOUD_NOT_CONFIGURED`.
+
+> Static-only mode: build with `createConfig({ apiOrigin: 'https://api.deepseek.com' })` and deploy `dist/`; accounts and cloud sync are unavailable in this mode.
 
 ## Development
 

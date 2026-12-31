@@ -11,9 +11,9 @@ fi
 echo ""
 echo "  ============================================================"
 echo "     Chat-DeepSeek  本地启动"
-echo "     服务地址: http://localhost:4173"
+echo "     服务地址: http://localhost:3000"
 echo "     按 Ctrl+C 停止服务"
 echo "  ============================================================"
 echo ""
 
-exec node scripts/serve.mjs
+exec node server/index.mjs

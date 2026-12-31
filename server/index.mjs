@@ -1,0 +1,302 @@
+import { createServer } from 'node:http'
+import { readFile, stat } from 'node:fs/promises'
+import { join, extname, resolve, sep } from 'node:path'
+import { config, DIST_DIR } from './config.mjs'
+import { PROVIDER_TEMPLATES, getTemplate } from './templates.mjs'
+import { anthropicToOpenAI, openaiStreamToAnthropic } from './adapters.mjs'
+import { extractBearer, verifyToken, register, login, getUserById } from './auth.mjs'
+import { getCloudStore, cloudNotConfigured } from './store.mjs'
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
+}
+
+const sendJson = (res, status, data) => {
+  const body = JSON.stringify(data)
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+  })
+  res.end(body)
+}
+
+const readBody = async (req, limit = 20 * 1024 * 1024) => {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > limit) {
+      const err = new Error('请求体过大')
+      err.status = 413
+      throw err
+    }
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
+const parseJson = async (req) => {
+  const raw = await readBody(req)
+  try {
+    return JSON.parse(raw.toString('utf8') || '{}')
+  } catch {
+    const err = new Error('请求体不是合法 JSON')
+    err.status = 400
+    throw err
+  }
+}
+
+/** 从请求头读取自定义 Provider 配置（base64url JSON），否则使用默认 Provider */
+const resolveProvider = (req) => {
+  const raw = req.headers['x-provider-config']
+  let custom = null
+  if (raw) {
+    try {
+      custom = JSON.parse(Buffer.from(String(raw), 'base64url').toString('utf8'))
+    } catch {
+      const err = new Error('X-Provider-Config 无效')
+      err.status = 400
+      throw err
+    }
+  }
+  const base = { ...config.defaultProvider, ...(custom || {}) }
+  if (!base.apiKey) {
+    const auth = String(req.headers.authorization || '')
+    base.apiKey = auth.startsWith('Bearer ') ? auth.slice(7).trim() : String(req.headers['x-api-key'] || '')
+  }
+  const tpl = getTemplate(base.template)
+  return {
+    ...base,
+    protocol: base.protocol || tpl?.protocol || 'anthropic',
+    baseUrl: (base.baseUrl || tpl?.baseUrl || 'https://api.deepseek.com').replace(/\/+$/, ''),
+    messagesPath: tpl?.messagesPath || (base.protocol === 'openai' ? '/chat/completions' : '/anthropic/v1/messages'),
+    modelsPath: tpl?.modelsPath || '/models',
+  }
+}
+
+const authHeaders = (provider, extra = {}) => ({
+  Authorization: `Bearer ${provider.apiKey || ''}`,
+  'x-api-key': provider.apiKey || '',
+  ...extra,
+})
+
+const relayResponse = async (res, upstream) => {
+  const headers = {}
+  for (const [key, value] of upstream.headers.entries()) {
+    if (['content-encoding', 'transfer-encoding', 'connection'].includes(key.toLowerCase())) continue
+    headers[key] = value
+  }
+  res.writeHead(upstream.status, headers)
+  if (upstream.body) {
+    for await (const chunk of upstream.body) res.write(chunk)
+  }
+  res.end()
+}
+
+/** 统一网关：把不同协议的上游转换为前端现有的 Anthropic SSE 事件流 */
+const handleGateway = async (req, res, pathname) => {
+  const provider = resolveProvider(req)
+
+  // GET /models：校验 Key 或列出模型
+  if (pathname === '/models' && req.method === 'GET') {
+    const upstream = await fetch(`${provider.baseUrl}${provider.modelsPath}`, {
+      method: 'GET',
+      headers: authHeaders(provider),
+    })
+    await relayResponse(res, upstream)
+    return
+  }
+
+  // POST /anthropic/v1/messages：对话主入口
+  if (pathname === '/anthropic/v1/messages' && req.method === 'POST') {
+    const body = await parseJson(req)
+    if (provider.protocol === 'openai') {
+      const payload = anthropicToOpenAI(body, provider.model)
+      const upstream = await fetch(`${provider.baseUrl}${provider.messagesPath}`, {
+        method: 'POST',
+        headers: authHeaders(provider, {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        }),
+        body: JSON.stringify(payload),
+        signal: req.signal,
+      })
+      if (!upstream.ok) {
+        const text = await upstream.text()
+        res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'text/plain' })
+        res.end(text)
+        return
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+      })
+      for await (const chunk of openaiStreamToAnthropic(upstream.body, payload.model)) {
+        res.write(chunk)
+      }
+      res.end()
+      return
+    }
+    const upstream = await fetch(`${provider.baseUrl}${provider.messagesPath}`, {
+      method: 'POST',
+      headers: authHeaders(provider, {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...(provider.beta ? { 'anthropic-beta': 'files-api-2025-04-14' } : {}),
+      }),
+      body: JSON.stringify({ ...body, stream: true }),
+      signal: req.signal,
+    })
+    await relayResponse(res, upstream)
+    return
+  }
+
+  // /anthropic/v1/files：附件透传
+  if (pathname.startsWith('/anthropic/v1/files')) {
+    const upstreamUrl = `${provider.baseUrl}/anthropic/v1/files${pathname.slice('/anthropic/v1/files'.length)}`
+    const headers = authHeaders(provider, {
+      ...(req.headers['content-type'] ? { 'Content-Type': req.headers['content-type'] } : {}),
+      ...(req.headers['anthropic-beta'] ? { 'anthropic-beta': req.headers['anthropic-beta'] } : {}),
+    })
+    const method = req.method === 'DELETE' ? 'DELETE' : 'POST'
+    const body = method === 'POST' ? await readBody(req) : undefined
+    const upstream = await fetch(upstreamUrl, { method, headers, body })
+    await relayResponse(res, upstream)
+    return
+  }
+
+  // /v1/tools/*（ASR/TTS）：透传到默认 Provider
+  if (pathname.startsWith('/v1/tools/')) {
+    const upstreamUrl = `${provider.baseUrl}${pathname}`
+    const headers = authHeaders(provider, {
+      ...(req.headers['content-type'] ? { 'Content-Type': req.headers['content-type'] } : {}),
+    })
+    const body = req.method === 'POST' ? await readBody(req) : undefined
+    const upstream = await fetch(upstreamUrl, { method: req.method, headers, body })
+    await relayResponse(res, upstream)
+    return
+  }
+
+  sendJson(res, 404, { error: { message: `未知网关路径: ${pathname}` } })
+}
+
+const handleApi = async (req, res, pathname) => {
+  // 模型模板列表（公开）
+  if (pathname === '/api/templates' && req.method === 'GET') {
+    sendJson(res, 200, { templates: PROVIDER_TEMPLATES })
+    return
+  }
+  // 健康状态
+  if (pathname === '/api/health' && req.method === 'GET') {
+    sendJson(res, 200, {
+      ok: true,
+      cloudConfigured: Boolean(getCloudStore()),
+      defaultTemplate: config.defaultProvider.template,
+    })
+    return
+  }
+  // 注册
+  if (pathname === '/api/auth/register' && req.method === 'POST') {
+    const { username, password } = await parseJson(req)
+    const result = register(username, password)
+    sendJson(res, result.error ? 400 : 201, result)
+    return
+  }
+  // 登录
+  if (pathname === '/api/auth/login' && req.method === 'POST') {
+    const { username, password } = await parseJson(req)
+    const result = login(username, password)
+    sendJson(res, result.error ? 401 : 200, result)
+    return
+  }
+  // 当前用户 + 云同步接口：必须登录
+  if (pathname.startsWith('/api/auth/') || pathname.startsWith('/api/cloud/')) {
+    const userId = verifyToken(extractBearer(req))
+    if (!userId) {
+      sendJson(res, 401, { error: { message: '请先登录' } })
+      return
+    }
+    if (pathname === '/api/auth/me' && req.method === 'GET') {
+      sendJson(res, 200, { user: getUserById(userId) })
+      return
+    }
+    if (pathname.startsWith('/api/cloud/')) {
+      const store = getCloudStore()
+      if (!store) throw cloudNotConfigured()
+      // 统一会话格式透传给外部云存储适配器
+      const query = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams
+      const result = await store.handle({
+        method: req.method,
+        path: pathname.slice('/api/cloud'.length),
+        query,
+        userId,
+        body: ['POST', 'PUT', 'PATCH'].includes(req.method) ? await parseJson(req) : null,
+      })
+      sendJson(res, 200, result)
+      return
+    }
+  }
+  sendJson(res, 404, { error: { message: '未知 API' } })
+}
+
+const serveStatic = async (res, pathname) => {
+  let target = resolve(join(DIST_DIR, pathname))
+  if (target !== DIST_DIR && !target.startsWith(DIST_DIR + sep)) {
+    res.writeHead(403).end('Forbidden')
+    return
+  }
+  let info = await stat(target).catch(() => null)
+  if (info?.isDirectory()) {
+    target = join(target, 'index.html')
+    info = await stat(target).catch(() => null)
+  }
+  if (!info) target = join(DIST_DIR, 'index.html')
+  const body = await readFile(target).catch(() => null)
+  if (!body) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+    res.end('dist 不存在，请先运行 deploy 构建')
+    return
+  }
+  res.writeHead(200, {
+    'Content-Type': MIME[extname(target).toLowerCase()] || 'application/octet-stream',
+    'Cache-Control': 'no-cache',
+  })
+  res.end(body)
+}
+
+const server = createServer(async (req, res) => {
+  try {
+    const pathname = decodeURIComponent((req.url || '/').split('?')[0])
+    if (pathname.startsWith('/api/')) {
+      await handleApi(req, res, pathname)
+    } else if (
+      pathname === '/models' ||
+      pathname === '/anthropic/v1/messages' ||
+      pathname.startsWith('/anthropic/v1/files') ||
+      pathname.startsWith('/v1/tools/')
+    ) {
+      await handleGateway(req, res, pathname)
+    } else {
+      await serveStatic(res, pathname)
+    }
+  } catch (err) {
+    const status = err.status || (err.cause?.code === 'ECONNREFUSED' ? 502 : 500)
+    sendJson(res, status, { error: { message: err.message || '服务器内部错误' } })
+  }
+})
+
+server.listen(config.port, config.host, () => {
+  console.log(`Chat-DeepSeek server running at http://${config.host}:${config.port}`)
+})

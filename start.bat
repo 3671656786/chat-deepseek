@@ -13,5 +13,5 @@ if not exist "dist\index.html" (
 )
 
 node scripts/deploy-ui.mjs startHeader
-node scripts/serve.mjs
+node server/index.mjs
 pause
