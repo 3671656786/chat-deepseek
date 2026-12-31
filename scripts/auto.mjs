@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import {
   existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync,
-  readdirSync, unlinkSync,
+  readdirSync, unlinkSync, copyFileSync,
 } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -168,10 +168,32 @@ const syncCode = () => {
     return true
   }
 
-  const dirty = run('git', ['status', '--porcelain', '-uno'])
-  if (dirty.ok && dirty.out) {
-    warn('检测到本地未提交的改动，跳过代码覆盖以保护你的修改')
-    return true
+  // 备份并还原本地 tracked 改动，避免脏工作区导致更新被跳过（server/data/ 与 .env 不在此列）
+  const raw = spawnSync('git', ['status', '--porcelain', '-uno'], { cwd: ROOT, encoding: 'utf8' })
+  if (raw.status === 0 && raw.stdout.trim()) {
+    if (process.env.AUTO_UPDATE_KEEP_LOCAL === '1') {
+      warn('检测到本地未提交改动，按 AUTO_UPDATE_KEEP_LOCAL=1 跳过代码覆盖')
+      return true
+    }
+    // 不能直接 trim stdout：首行前导空格丢失会让 slice(3) 截断文件名
+    const files = raw.stdout.split(/\r?\n/)
+      .map((l) => l.slice(3).trim().replace(/^"|"$/g, ''))
+      .filter((f) => f && existsSync(join(ROOT, f)))
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const backupDir = join(DATA_DIR, `local-backup-${stamp}`)
+    let backed = 0
+    for (const rel of files) {
+      const dst = join(backupDir, rel)
+      mkdirSync(dirname(dst), { recursive: true })
+      try { copyFileSync(join(ROOT, rel), dst); backed += 1 } catch {}
+    }
+    info(`检测到 ${files.length} 个本地改动，已备份 ${backed} 个到 ${backupDir}`)
+    const restore = run('git', ['checkout', '--', ...files])
+    if (!restore.ok) {
+      warn(`还原本地改动失败，已中止更新: ${restore.out.slice(0, 300)}`)
+      return true
+    }
+    ok('已还原 tracked 文件，继续更新（server/data/ 与 .env 未受影响）')
   }
 
   const before = run('git', ['rev-parse', '--short', 'HEAD']).out

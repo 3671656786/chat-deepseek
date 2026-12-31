@@ -209,7 +209,7 @@ export const AccountSettings = () => {
           <Button variant="primary" size="m" disabled={busy} onClick={() => void submit()}>
             {t(!isPf && mode === 'register' ? 'accountRegister' : 'accountLogin')}
           </Button>
-          {!isPf ? (
+          {config && !isPf ? (
             <Button
               variant="outlined"
               size="m"
