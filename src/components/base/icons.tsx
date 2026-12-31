@@ -543,3 +543,41 @@ export const IconToastError16 = () => (
     />
   </svg>
 )
+
+/** 用量明细图标：圆柱数据库（与官方「本轮消耗额度」入口一致） */
+export const IconUsageOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <ellipse cx="8" cy="3.2" rx="5.8" ry="2.1" stroke="currentColor" strokeWidth="1.2" />
+    <path
+      d="M2.2 3.2v4.2c0 1.16 2.6 2.1 5.8 2.1s5.8-.94 5.8-2.1V3.2"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+    />
+    <path
+      d="M2.2 7.4v4.2c0 1.16 2.6 2.1 5.8 2.1s5.8-.94 5.8-2.1V7.4"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+    />
+  </svg>
+)
+
+/** 分享对话图标：向上箭头 + 托盘（与官方消息操作区分享入口一致） */
+export const IconShareOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M8 10.4V2.2m0 0L5.1 5.1M8 2.2l2.9 2.9"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M2.8 9.3v3.2c0 .83.67 1.5 1.5 1.5h7.4c.83 0 1.5-.67 1.5-1.5V9.3"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+    />
+  </svg>
+)

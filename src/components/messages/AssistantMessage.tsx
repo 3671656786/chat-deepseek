@@ -16,6 +16,7 @@ import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js
 import { ReadAloudButton } from './ReadAloudButton.js'
 import { CopyButton } from './CopyButton.js'
 import { UsageDetailButton } from './UsageDetailButton.js'
+import { MessageShareButton } from './MessageShareButton.js'
 import { ReplyArea } from './ReplyArea.js'
 import { useReplyView } from './useReplyView.js'
 import {
@@ -147,6 +148,7 @@ export const AssistantMessage = memo(function AssistantMessage({
             {responseText && !refused ? (
               <ReadAloudButton messageId={message.id} text={responseText} />
             ) : null}
+            {isLast ? <MessageShareButton sessionId={sessionId} /> : null}
             {message.usage ? <UsageDetailButton usage={message.usage} /> : null}
             <IconButton
               icon={<IconRefreshOutline16 />}
