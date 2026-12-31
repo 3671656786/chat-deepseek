@@ -630,3 +630,31 @@
 .pfLink:hover {
   opacity: 0.8;
 }
+
+.usagePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--dsw-alias-border-default);
+}
+
+.usageText {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.usageTrack {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  overflow: hidden;
+}
+
+.usageTrack > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dsw-alias-brand-primary);
+}

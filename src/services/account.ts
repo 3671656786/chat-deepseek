@@ -59,6 +59,25 @@ export const logoutAccount = () => setAccount(null, null)
 export const fetchCloudSessions = async (token: string) =>
   jsonRequest('/api/cloud/sessions', undefined, token)
 
+export type CloudUsage = {
+  usedBytes: number
+  usedMB: number
+  limitMB: number
+  percent: number
+  count: number
+}
+
+export const fetchCloudUsage = async (token: string): Promise<CloudUsage> => {
+  const data = await jsonRequest('/api/cloud/usage', undefined, token)
+  return {
+    usedBytes: num(data.usedBytes),
+    usedMB: num(data.usedMB),
+    limitMB: num(data.limitMB, 100),
+    percent: num(data.percent),
+    count: num(data.count),
+  }
+}
+
 export type AuthConfig = {
   authMode: 'local' | 'parseflow'
   parseflowEnabled: boolean

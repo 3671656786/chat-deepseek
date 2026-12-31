@@ -28,6 +28,9 @@ const pf = createServer(async (req, res) => {
   const body = req.method === 'POST' || req.method === 'PUT' ? await readJson(req) : {}
 
   if (p === '/api/auth/login' || p === '/api/auth/register') {
+    if (body.password === 'wrong-password') {
+      return send(res, 401, { code: 40101, message: 'ParseFlow 用户名或密码错误（mock）' })
+    }
     return send(res, 200, {
       code: 0, message: 'ok',
       data: { token: 'pf-token-valid', user: { id: 'u1', uid: '12345678', username: body.username || 'tester' } },
@@ -77,7 +80,9 @@ const pf = createServer(async (req, res) => {
     if (ns !== 'sessions') return send(res, 404, { message: '命名空间不存在' })
     if (!key && req.method === 'GET') {
       return send(res, 200, {
-        code: 0, data: { ns, count: cloud.size, keys: [...cloud.keys()].map((k) => ({ key: k, size: 100, updatedAt: Date.now() })) },
+        code: 0, data: { ns, count: cloud.size, keys: [...cloud.keys()].map((k) => ({
+          key: k, size: Buffer.byteLength(JSON.stringify(cloud.get(k) || {})), updatedAt: Date.now(),
+        })) },
       })
     }
     if (!key && req.method === 'DELETE') { cloud.clear(); return send(res, 200, { code: 0 }) }
@@ -147,8 +152,11 @@ try {
   const localFile = await import('node:fs').then((fs) => fs.existsSync(join(ROOT, 'server', 'data', 'users.json')))
   assert(!localFile, 'PF 模式未写入本地 users.json')
 
+  const badLogin = await check('/api/auth/login', { method: 'POST', body: { username: 'tester', password: 'wrong-password' } })
+  assert(badLogin.status === 401 && badLogin.json.error?.message === 'ParseFlow 用户名或密码错误（mock）', 'PF 账号密码登录失败时透传 PF message')
+
   const login = await check('/api/auth/login', { method: 'POST', body: { username: 'tester', password: '123456' } })
-  assert(login.status === 200 && login.json.user?.username === 'tester', '登录转发 PF 并返回用户信息')
+  assert(login.status === 200 && login.json.user?.username === 'tester', '使用 ParseFlow 账号密码直接登录成功')
 
   const me = await check('/api/auth/me', { token: login.json.token })
   assert(me.status === 200 && me.json.user?.id === 'u1', 'token/verify 校验通过并缓存')
@@ -162,6 +170,12 @@ try {
 
   const one = await check('/api/cloud/sessions/sess_1', { token: login.json.token })
   assert(one.json.session?.title === '测试会话', 'GET 单条读取会话')
+
+  const usage = await check('/api/cloud/usage', { token: login.json.token })
+  assert(
+    usage.status === 200 && usage.json.limitMB === 100 && usage.json.usedBytes > 0 && usage.json.count === 1,
+    'GET /api/cloud/usage 返回已用容量(MB)与 100MB 上限'
+  )
 
   // 模拟进程重启 / 换浏览器：内存 userId→token 映射丢失，仅靠 verifyToken 重建
   await stopApp(app)

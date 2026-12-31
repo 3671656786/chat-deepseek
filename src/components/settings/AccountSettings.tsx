@@ -3,6 +3,7 @@ import { useTranslate } from '../../i18n/index.js'
 import {
   fetchAuthConfig,
   fetchCloudSessions,
+  fetchCloudUsage,
   loginAccount,
   logoutAccount,
   pollDeviceAuth,
@@ -10,6 +11,7 @@ import {
   setAccount as commitAccount,
   startDeviceAuth,
   type AuthConfig,
+  type CloudUsage,
   type DeviceStart,
 } from '../../services/account.js'
 import { setCloudSync, useSettings } from '../../services/settings.js'
@@ -30,10 +32,26 @@ export const AccountSettings = () => {
   const [error, setError] = useState('')
   const [device, setDevice] = useState<DeviceStart | null>(null)
   const [deviceError, setDeviceError] = useState('')
+  const [usage, setUsage] = useState<CloudUsage | null>(null)
 
   useEffect(() => {
     void fetchAuthConfig().then(setConfig).catch(() => setConfig(null))
   }, [])
+
+  useEffect(() => {
+    if (!token || config?.parseflowEnabled !== true) {
+      return
+    }
+    let cancelled = false
+    void fetchCloudUsage(token)
+      .then((value) => {
+        if (!cancelled) {
+          setUsage(value)
+        }
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [token, config?.parseflowEnabled])
 
   useEffect(() => {
     if (!device) {
@@ -180,6 +198,7 @@ export const AccountSettings = () => {
         ) : (
           <div className={styles.fieldHint}>{t('accountLoginRequired')}</div>
         )}
+        {isPf ? <div className={styles.fieldLabel}>{t('accountPfPasswordLogin')}</div> : null}
         <div className={styles.field}>
           <label className={styles.fieldLabel}>{t('accountUsername')}</label>
           <input
@@ -236,6 +255,16 @@ export const AccountSettings = () => {
   return (
     <div className={styles.accountPanel}>
       <div className={styles.fieldHint}>{t('accountSignedInAs', { username: user.username })}</div>
+      {usage ? (
+        <div className={styles.usagePanel}>
+          <div className={styles.usageText}>
+            {t('cloudStorageUsage', { used: usage.usedMB, limit: usage.limitMB })}
+          </div>
+          <div className={styles.usageTrack} role="progressbar" aria-valuenow={usage.percent} aria-valuemin={0} aria-valuemax={100}>
+            <span style={{ width: `${usage.percent}%` }} />
+          </div>
+        </div>
+      ) : null}
       <div className={styles.switchRow}>
         <div className={styles.switchInfo}>
           <div className={styles.switchTitle}>{t('cloudSync')}</div>

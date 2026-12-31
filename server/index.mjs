@@ -258,14 +258,17 @@ const handleApi = async (req, res, pathname) => {
     }
     const { username, password } = await parseJson(req)
     const result = await register(username, password)
-    sendJson(res, result.error ? 400 : 201, result)
+    sendJson(res, result.error ? 400 : 201,
+      result.error ? { error: { message: result.error } } : result)
     return
   }
   // 登录
   if (pathname === '/api/auth/login' && req.method === 'POST') {
     const { username, password } = await parseJson(req)
     const result = await login(username, password)
-    sendJson(res, result.error ? 401 : 200, result)
+    // 统一错误信封为 { error: { message } }，让前端能展示 PF 返回的具体 message
+    sendJson(res, result.error ? 401 : 200,
+      result.error ? { error: { message: result.error } } : result)
     return
   }
   // 当前用户 + 云同步接口：必须登录
@@ -282,6 +285,15 @@ const handleApi = async (req, res, pathname) => {
     if (pathname.startsWith('/api/cloud/')) {
       const store = getCloudStore()
       if (!store) throw cloudNotConfigured()
+      // 云端已用容量：上限 100MB/号
+      if (pathname === '/api/cloud/usage' && req.method === 'GET') {
+        if (typeof store.usage !== 'function') {
+          sendJson(res, 501, { error: { message: '当前云存储未实现容量统计' } })
+          return
+        }
+        sendJson(res, 200, await store.usage({ userId }))
+        return
+      }
       // 统一会话格式透传给外部云存储适配器
       const query = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams
       const result = await store.handle({

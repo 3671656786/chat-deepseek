@@ -136,7 +136,10 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
       const { width, height } = floating.getBoundingClientRect()
       const resolved = resolveSide(spaceAbove, spaceBelow, side, height)
       applyPosition({
-        top: resolved === 'top' ? rect.top - offset - height : rect.bottom + offset,
+        top: Math.max(
+          VIEWPORT_PADDING,
+          resolved === 'top' ? rect.top - offset - height : rect.bottom + offset
+        ),
         left: alignLeft(rect, width, align, alignOffset),
       })
       return
@@ -162,6 +165,15 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
       update()
     }
   }, [measureKey, open, update])
+
+  // 部分移动端浏览器 portal 挂载后首帧布局未完成，下一帧补一次测量
+  useLayoutEffect(() => {
+    if (!open) {
+      return
+    }
+    const id = requestAnimationFrame(update)
+    return () => cancelAnimationFrame(id)
+  }, [open, update])
 
   /*
    * 打开期间跟踪渲染时无法预知的位置来源：浮层或触发元素尺寸变化、窗口尺寸变化、

@@ -39,7 +39,7 @@ export const Menu = ({
             <div
               ref={floatingRef}
               className={styles.menu}
-              style={position ?? undefined}
+              style={position ? { top: position.top, left: position.left } : { visibility: 'hidden' }}
               role="menu"
             >
               {options.map((option) => (

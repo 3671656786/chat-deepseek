@@ -154,6 +154,38 @@ export const pollDeviceAuth = async (deviceCode) => {
 
 /** 注入到 server/store.mjs 的云端 KV 适配器 */
 export const createCloudStore = () => ({
+  /** 统计当前用户云端已用容量（累加 PF KV 键大小），上限 100MB/号 */
+  async usage({ userId }) {
+    const token = getTokenByUser(userId)
+    if (!token) {
+      const err = new Error('登录已失效，请重新登录')
+      err.status = 401
+      throw err
+    }
+    const headers = {
+      'X-Client-Id': PF.clientId,
+      ...(PF.clientSecret ? { 'X-Client-Secret': PF.clientSecret } : {}),
+      Authorization: `Bearer ${token}`,
+    }
+    const { res, json } = await pfFetch('/api/external-auth/cloud/sessions', { method: 'GET', headers })
+    if (!res.ok) {
+      const err = new Error(json.message || `查询容量失败 (HTTP ${res.status})`)
+      err.status = 502
+      throw err
+    }
+    const keys = json.data?.keys || []
+    const usedBytes = keys.reduce((sum, k) => sum + (Number(k.size) || 0), 0)
+    const limitMB = 100
+    const usedMB = Math.round((usedBytes / 1024 / 1024) * 100) / 100
+    return {
+      usedBytes,
+      usedMB,
+      limitMB,
+      percent: Math.min(100, Math.round((usedBytes / (limitMB * 1024 * 1024)) * 10000) / 100),
+      count: keys.length,
+    }
+  },
+
   async handle({ method, path, userId, body }) {
     const token = getTokenByUser(userId)
     if (!token) {

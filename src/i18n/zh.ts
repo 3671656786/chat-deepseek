@@ -212,4 +212,6 @@ export const zh = {
   accountDeviceFailed: '设备授权失败：{message}',
   cloudSyncPfDescription: '会话以统一格式保存在 ParseFlow 云端，支持跨模型继续对话',
   cloudSyncFailed: '云端保存连接失败：{message}',
+  accountPfPasswordLogin: '或使用 ParseFlow 账号密码直接登录',
+  cloudStorageUsage: '云端存储：{used} MB / {limit} MB',
 } as const

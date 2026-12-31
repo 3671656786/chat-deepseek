@@ -221,4 +221,6 @@ export const en = {
   accountDeviceFailed: 'Device authorization failed: {message}',
   cloudSyncPfDescription: 'Sessions are stored on ParseFlow cloud in canonical format, usable across models',
   cloudSyncFailed: 'Cloud sync connection failed: {message}',
+  accountPfPasswordLogin: 'Or sign in directly with your ParseFlow username and password',
+  cloudStorageUsage: 'Cloud storage: {used} MB / {limit} MB',
 } satisfies Record<keyof typeof zh, string>
