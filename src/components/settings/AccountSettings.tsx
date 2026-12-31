@@ -195,7 +195,7 @@ export const AccountSettings = () => {
             className={styles.fieldInput}
             type="password"
             value={password}
-            autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+            autoComplete={!isPf && mode === 'register' ? 'new-password' : 'current-password'}
             onChange={(event) => setPassword(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
@@ -207,19 +207,21 @@ export const AccountSettings = () => {
         {error ? <div className={styles.error}>{error}</div> : null}
         <div className={styles.panelActions}>
           <Button variant="primary" size="m" disabled={busy} onClick={() => void submit()}>
-            {t(mode === 'register' ? 'accountRegister' : 'accountLogin')}
+            {t(!isPf && mode === 'register' ? 'accountRegister' : 'accountLogin')}
           </Button>
-          <Button
-            variant="outlined"
-            size="m"
-            disabled={busy}
-            onClick={() => {
-              setMode(mode === 'login' ? 'register' : 'login')
-              setError('')
-            }}
-          >
-            {t(mode === 'login' ? 'accountRegister' : 'accountLogin')}
-          </Button>
+          {!isPf ? (
+            <Button
+              variant="outlined"
+              size="m"
+              disabled={busy}
+              onClick={() => {
+                setMode(mode === 'login' ? 'register' : 'login')
+                setError('')
+              }}
+            >
+              {t(mode === 'login' ? 'accountRegister' : 'accountLogin')}
+            </Button>
+          ) : null}
           {config?.deviceAuthEnabled ? (
             <Button variant="outlined" size="m" disabled={busy} onClick={() => void startDevice()}>
               {t('accountDeviceLogin')}

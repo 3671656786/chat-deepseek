@@ -248,8 +248,12 @@ const handleApi = async (req, res, pathname) => {
     })
     return
   }
-  // 注册
+  // 注册：ParseFlow 模式下不支持本站注册，须前往 ParseFlow 注册并绑定
   if (pathname === '/api/auth/register' && req.method === 'POST') {
+    if (isParseFlowMode()) {
+      sendJson(res, 403, { error: { message: 'ParseFlow 模式下不支持本地注册，请前往 ParseFlow 注册账号并绑定外部应用' } })
+      return
+    }
     const { username, password } = await parseJson(req)
     const result = await register(username, password)
     sendJson(res, result.error ? 400 : 201, result)

@@ -201,7 +201,7 @@ export const zh = {
   deployCmdPm2Hint: '通过 PM2 守护进程，并配置开机自启（Linux 服务器推荐）',
   deployCmdSafety: '安全说明：server/data/（账号、密钥、日志）永不覆盖；本地未提交改动会自动保护，不会被强制覆盖。',
   accountPfTitle: '使用 ParseFlow 账号',
-  accountPfSignupGuide: '请先前往 ParseFlow 注册账号并完成外部应用绑定，再回来登录即可使用云端保存：',
+  accountPfSignupGuide: 'ParseFlow 模式下不再支持本站注册。请先前往 ParseFlow 注册账号并完成外部应用绑定，再回来登录即可使用云端保存：',
   accountPfSignupLink: '前往 api.xiaoqirui.top 注册并绑定',
   accountDeviceLogin: '设备授权登录（免密）',
   accountDeviceCode: '授权码：{code}',

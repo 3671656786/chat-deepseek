@@ -210,7 +210,7 @@ export const en = {
   deployCmdPm2Hint: 'Runs under PM2 with startup registration (recommended for Linux servers)',
   deployCmdSafety: 'Safety: server/data/ (accounts, secret, logs) is never overwritten; local uncommitted edits are protected.',
   accountPfTitle: 'Sign in with ParseFlow',
-  accountPfSignupGuide: 'Register on ParseFlow and bind the external app first, then sign in here to enable cloud sync:',
+  accountPfSignupGuide: 'Local sign-up is disabled in ParseFlow mode. Register on ParseFlow and bind the external app first, then sign in here to enable cloud sync:',
   accountPfSignupLink: 'Register & bind at api.xiaoqirui.top',
   accountDeviceLogin: 'Device authorization (passwordless)',
   accountDeviceCode: 'Authorization code: {code}',

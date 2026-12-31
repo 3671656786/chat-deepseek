@@ -60,7 +60,7 @@ export const extractBearer = (req) => {
 
 export const register = async (username, password) => {
   if (isParseFlowMode()) {
-    return externalAuth('register', username, password)
+    return { error: 'ParseFlow 模式下不支持本地注册，请前往 ParseFlow 注册账号并绑定外部应用' }
   }
   const name = String(username || '').trim()
   const pass = String(password || '')

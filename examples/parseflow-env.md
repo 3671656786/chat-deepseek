@@ -43,6 +43,7 @@ curl http://localhost:3000/api/health
 ## 3. 用户使用流程
 
 - 网站 → 设置 →「账号与云端」：显示「使用 ParseFlow 账号」及「前往 api.xiaoqirui.top 注册并绑定」链接
+- **切换为 ParseFlow 模式后不再支持本地注册**：`/api/auth/register` 返回 `403`，前端隐藏「注册」按钮；用户需先在 ParseFlow 注册并绑定外部应用，再回到本站登录
 - 账号密码登录：直接转发 ParseFlow `/api/auth/login`
 - 免密设备授权登录：点「设备授权登录」→ 显示 `user_code` 与授权页链接 → 用户在 ParseFlow 用户中心「外部登录授权」输入确认 → 自动完成登录
 - 登录后点「云端保存」验证连通性；会话以 `schemaVersion: 1` 统一格式保存在 `ns=sessions`

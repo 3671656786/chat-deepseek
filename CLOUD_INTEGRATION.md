@@ -158,7 +158,7 @@ setCloudStore({
 详细配置步骤与联调示例见 [examples/parseflow-env.md](examples/parseflow-env.md)。
 
 - **凭据来源**：`PARSEFLOW_API_BASE`、`PARSEFLOW_CLIENT_ID`、`PARSEFLOW_CLIENT_SECRET` 均从本地 `.env` 读取（`server/config.mjs` 零依赖加载，系统环境变量优先）；`.env` 已 gitignore。
-- **账号转发**：`register()` / `login()` 转发 PF `/api/auth/{register,login}`，返回 PF opaque token，前端 localStorage 结构不变。
+- **账号转发**：PF 模式下**禁用本地注册**（`/api/auth/register` 返回 403，前端隐藏「注册」按钮，须前往 ParseFlow 注册并绑定）；`login()` 转发 PF `/api/auth/login`，返回 PF opaque token，前端 localStorage 结构不变。
 - **校验与映射**：`verifyToken()` 调 `POST /api/external-auth/token/verify`（120 秒内存缓存）；`userId → sessionToken` 映射内存保存 20 小时，用于云存储转发；服务重启后凭 PF token 自动重建映射。
 - **云端 KV**：`/api/cloud/*` 映射到 PF `/api/external-auth/cloud/sessions`（`ns=sessions`，`key=会话ID`，`value=统一会话JSON`），带 `X-Client-Id` / `X-Client-Secret` / `Authorization: Bearer <token>`；列表接口逐条读取并组装 `{sessions:[...]}`。
 - **设备授权**：`POST /api/pf-auth/start` → 展示 `user_code` 与 `verifyUrl` → `POST /api/pf-auth/wait?device=...` 轮询（pending / slow_down / authorized / expired / used / insufficient_credits）。

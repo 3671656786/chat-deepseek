@@ -142,7 +142,10 @@ try {
   assert(cfg.status === 200 && cfg.json.parseflowEnabled === true, 'auth/config 返回 parseflow 模式与注册引导地址')
 
   const reg = await check('/api/auth/register', { method: 'POST', body: { username: 'tester', password: '123456' } })
-  assert(reg.status === 201 && reg.json.token === 'pf-token-valid', '注册转发 PF 并返回 opaque token')
+  assert(reg.status === 403 && /ParseFlow/.test(reg.json.error?.message || ''), 'PF 模式拒绝本站注册（返回 403 引导至 ParseFlow）')
+
+  const localFile = await import('node:fs').then((fs) => fs.existsSync(join(ROOT, 'server', 'data', 'users.json')))
+  assert(!localFile, 'PF 模式未写入本地 users.json')
 
   const login = await check('/api/auth/login', { method: 'POST', body: { username: 'tester', password: '123456' } })
   assert(login.status === 200 && login.json.user?.username === 'tester', '登录转发 PF 并返回用户信息')
