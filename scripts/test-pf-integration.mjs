@@ -235,14 +235,21 @@ try {
   const stored = JSON.parse(fs.readFileSync(sharesFile, 'utf8'))
   assert(stored.length === 10 && stored.every((s) => s.userId === 'u1'), '分享链接已持久化到 shares.json 并按用户隔离')
 
-  const page = await fetch(`${APP_BASE}/s/${shareIds[0]}`)
+  const page = await fetch(`${APP_BASE}/share/${shareIds[0]}`)
   const html = await page.text()
-  assert(page.status === 200 && html.includes('&lt;script&gt;') && !html.includes('<script>安全'), '分享页可访问且内容已转义防 XSS')
+  assert(page.status === 200 && html.includes('id="root"'), '/share/<id> 返回官方风格只读分享页 SPA')
+
+  const pub = await fetch(`${APP_BASE}/api/public/shares/${shareIds[0]}`)
+  const pubJson = await pub.json()
+  assert(pub.status === 200 && pubJson.share?.sessions?.[0]?.messages?.[0]?.content === '<script>安全</script>',
+    '公开分享接口返回原始会话数据，由前端安全渲染（不拼 HTML）')
 
   const delShare = await check(`/api/shares/${shareIds[0]}`, { method: 'DELETE', token: 'pf-token-valid' })
-  assert(delShare.status === 200, '删除分享链接')
+  assert(delShare.status === 200, '取消分享链接')
   const afterDel = await check('/api/shares', { token: 'pf-token-valid' })
-  assert(afterDel.json.shares.length === 9, '删除后剩余 9 个分享')
+  assert(afterDel.json.shares.length === 9, '取消后剩余 9 个分享')
+  const pubGone = await fetch(`${APP_BASE}/api/public/shares/${shareIds[0]}`)
+  assert(pubGone.status === 404, '取消后公开分享链接立即失效')
 
   const shareNoAuth = await check('/api/shares', { method: 'GET' })
   assert(shareNoAuth.status === 401, '未登录访问分享接口返回 401')

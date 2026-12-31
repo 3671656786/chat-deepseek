@@ -5,7 +5,8 @@ import { copyText } from '../../utils/clipboard.js'
 import * as db from '../../services/chat/db.js'
 import { createShare, shareUrl } from '../../services/share.js'
 import { useSettings } from '../../services/settings.js'
-import { IconPanelLeftOutline16, IconSettingsOutline16, NewChatIcon } from '../base/icons.js'
+import { IconPanelLeftOutline16, IconSearchOutline16, IconSettingsOutline16, NewChatIcon } from '../base/icons.js'
+import { openSearch } from '../search/conversationSearchState.js'
 import { setSiderCollapsed } from '../../services/settings.js'
 import { groupSessions } from '../../services/chat/sessionGroups.js'
 import { newChat, removeSession, useChatStore } from '../../services/chat/store.js'
@@ -34,6 +35,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const [shareLink, setShareLink] = useState('')
   const [copied, setCopied] = useState(false)
   const token = useSettings((state) => state.accountToken)
+  const username = useSettings((state) => state.accountUser?.username || '')
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
@@ -46,7 +48,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
     setSharePending(true)
     try {
       const payload = await Promise.all(selectedIds.map((id) => db.loadSession(id)))
-      const result = await createShare(token, payload.filter(Boolean))
+      const result = await createShare(token, payload.filter(Boolean), username)
       setShareLink(shareUrl(result.id))
       setSelectMode(false)
       setSelectedIds([])
@@ -90,6 +92,16 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
       <div className={styles.top}>
         <div className={styles.appName}>{t('appName')}</div>
         <div className={styles.topActions}>
+          <IconButton
+            size="m"
+            icon={<IconSearchOutline16 />}
+            tooltip={t('conversationSearch')}
+            tooltipPlacement="bottom"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              openSearch({ top: rect.bottom, left: rect.left - 260 })
+            }}
+          />
           {token ? (
             <IconButton
               size="m"

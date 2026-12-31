@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useIsMobile } from '../../app/viewport.js'
+import { useTranslate } from '../../i18n/index.js'
 import {
   buildMessageVersions,
   getVisibleMessages,
@@ -43,6 +44,7 @@ export const MessageList = ({
   footer: React.ReactNode
 }) => {
   const isMobile = useIsMobile()
+  const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const stickyRef = useRef(true)
@@ -60,6 +62,7 @@ export const MessageList = ({
     setPreviousVersions(versions)
   }
   const lastMessageId = messages.at(-1)?.id
+  const [showJumpToBottom, setShowJumpToBottom] = useState(false)
   const scrollToBottom = useCallback(() => {
     const el = scrollRef.current
     if (el && stickyRef.current) {
@@ -67,6 +70,11 @@ export const MessageList = ({
       scrollTopRef.current = el.scrollTop
     }
   }, [])
+  const jumpToBottom = useCallback(() => {
+    stickyRef.current = true
+    setShowJumpToBottom(false)
+    scrollToBottom()
+  }, [scrollToBottom])
 
   // 内容、键盘和输入框高度变化时，继续遵循当前跟随状态。
   useLayoutEffect(() => {
@@ -134,16 +142,24 @@ export const MessageList = ({
         stickyRef.current = false
       }
       scrollTopRef.current = el.scrollTop
+      setShowJumpToBottom(!stickyRef.current && streaming)
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => el.removeEventListener('scroll', onScroll)
-  }, [isMobile, scrollToBottom])
+  }, [isMobile, scrollToBottom, streaming])
+
+  useEffect(() => {
+    if (!streaming) {
+      setShowJumpToBottom(false)
+    }
+  }, [streaming])
 
   const lastIndex = messages.length - 1
   const uploadRetryId = getUploadRetryId(messages, streaming)
   return (
     <ScrollToBottomContext.Provider value={scrollToBottom}>
-      <div ref={isMobile ? undefined : scrollRef} className={styles.container}>
+      <div className={styles.wrapper}>
+        <div ref={isMobile ? undefined : scrollRef} className={styles.container}>
         <div ref={isMobile ? scrollRef : undefined} className={styles.scroll}>
           <div ref={contentRef} className={styles.column}>
             {messages.map((message, index) =>
@@ -174,7 +190,27 @@ export const MessageList = ({
             )}
           </div>
         </div>
-        {footer}
+          {footer}
+        </div>
+        {showJumpToBottom ? (
+          <button
+            type="button"
+            className={styles.jumpToBottom}
+            aria-label={t('scrollToBottom')}
+            title={t('scrollToBottom')}
+            onClick={jumpToBottom}
+          >
+            <svg width={18} height={18} viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path
+                d="M9 3.2v10.4m0 0-4-4m4 4 4-4"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        ) : null}
       </div>
     </ScrollToBottomContext.Provider>
   )

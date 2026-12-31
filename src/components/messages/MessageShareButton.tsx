@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { loadSession } from '../../services/chat/db.js'
+import type { Session } from '../../services/chat/types.js'
 import { useSettings } from '../../services/settings.js'
 import { createShare, shareUrl } from '../../services/share.js'
 import { copyText } from '../../utils/clipboard.js'
@@ -11,10 +12,17 @@ import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import styles from './AssistantMessage.module.css'
 
-/** 消息操作区的分享入口：生成当前对话的只读分享链接（与官方位置一致） */
-export const MessageShareButton = ({ sessionId }: { sessionId: string }) => {
+/** 分享入口：生成当前对话的只读分享链接（消息操作区与顶部栏共用） */
+export const MessageShareButton = ({
+  sessionId,
+  session: directSession,
+}: {
+  sessionId?: string
+  session?: Session
+}) => {
   const t = useTranslate()
   const token = useSettings((state) => state.accountToken)
+  const username = useSettings((state) => state.accountUser?.username || '')
   const [pending, setPending] = useState(false)
   const [link, setLink] = useState('')
   const [copied, setCopied] = useState(false)
@@ -29,11 +37,11 @@ export const MessageShareButton = ({ sessionId }: { sessionId: string }) => {
     }
     setPending(true)
     try {
-      const session = await loadSession(sessionId)
-      if (!session) {
+      const target = directSession || (sessionId ? await loadSession(sessionId) : null)
+      if (!target) {
         return
       }
-      const result = await createShare(token, [session])
+      const result = await createShare(token, [target], username)
       setLink(shareUrl(result.id))
       setCopied(false)
     } catch (err) {

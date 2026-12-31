@@ -9,7 +9,7 @@ import { setCloudStore, getCloudStore, cloudNotConfigured } from './store.mjs'
 import {
   isParseFlowMode, startDeviceAuth, pollDeviceAuth,
 } from './parseflow.mjs'
-import { listShares, createShare, deleteShare, getShare, renderSharePage } from './shares.mjs'
+import { listShares, createShare, deleteShare, getPublicShare, renderSharePage } from './shares.mjs'
 import { createLocalCloudStore } from './local-cloud-store.mjs'
 
 // PF 登录模式下启用云端保存：会话存本机 server/data/cloud/<userId>/，PF 仅负责账号鉴权
@@ -309,6 +309,17 @@ const handleApi = async (req, res, pathname) => {
       return
     }
   }
+  // 公开分享内容：无需登录，用于 /share/<id> 只读页
+  const publicShare = /^\/api\/public\/shares\/([A-Za-z0-9_-]+)$/.exec(pathname)
+  if (publicShare && req.method === 'GET') {
+    const share = getPublicShare(publicShare[1])
+    if (!share) {
+      sendJson(res, 404, { error: { message: '分享链接不存在或已过期' } })
+      return
+    }
+    sendJson(res, 200, { share })
+    return
+  }
   // 分享链接：需登录，每用户最多 10 个活跃分享
   if (pathname.startsWith('/api/shares')) {
     const userId = await verifyToken(extractBearer(req))
@@ -323,8 +334,8 @@ const handleApi = async (req, res, pathname) => {
       return
     }
     if (pathname === '/api/shares' && req.method === 'POST') {
-      const { sessions } = await parseJson(req)
-      sendJson(res, 201, createShare(userId, sessions))
+      const { sessions, username } = await parseJson(req)
+      sendJson(res, 201, createShare(userId, sessions, username))
       return
     }
     const m = /^\/api\/shares\/([A-Za-z0-9_-]+)$/.exec(pathname)
@@ -367,15 +378,9 @@ const server = createServer(async (req, res) => {
     const pathname = decodeURIComponent((req.url || '/').split('?')[0])
     if (pathname.startsWith('/api/')) {
       await handleApi(req, res, pathname)
-    } else if (/^\/s\/[A-Za-z0-9_-]+$/.test(pathname)) {
-      const share = getShare(pathname.slice(3))
-      if (!share) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
-        res.end('分享链接不存在或已过期')
-      } else {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
-        res.end(renderSharePage(share))
-      }
+    } else if (/^\/(?:share|s)\/[A-Za-z0-9_-]+$/.test(pathname)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' })
+      res.end(renderSharePage())
     } else if (
       pathname === '/models' ||
       pathname === '/anthropic/v1/messages' ||

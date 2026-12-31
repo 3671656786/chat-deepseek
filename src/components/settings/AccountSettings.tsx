@@ -15,6 +15,7 @@ import {
   type DeviceStart,
 } from '../../services/account.js'
 import { setCloudSync, useSettings } from '../../services/settings.js'
+import { ShareManage } from './ShareManage.js'
 import { Button } from '../base/Button.js'
 import { showToast } from '../base/toastState.js'
 import styles from './Settings.module.css'
@@ -258,7 +259,10 @@ export const AccountSettings = () => {
       {usage ? (
         <div className={styles.usagePanel}>
           <div className={styles.usageText}>
-            {t('cloudStorageUsage', { used: usage.usedMB, limit: usage.limitMB })}
+            {t('cloudStorageUsage', {
+              used: usage.usedMB.toFixed(2),
+              limit: usage.limitMB.toFixed(2),
+            })}
           </div>
           <div className={styles.usageTrack} role="progressbar" aria-valuenow={usage.percent} aria-valuemin={0} aria-valuemax={100}>
             <span style={{ width: `${usage.percent}%` }} />
@@ -281,6 +285,7 @@ export const AccountSettings = () => {
           {t('cloudSync')}
         </Button>
       </div>
+      <ShareManage token={token || ''} />
       <div className={styles.panelActions}>
         <Button
           variant="outlined"

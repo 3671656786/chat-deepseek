@@ -16,6 +16,8 @@ import { MobileHeader } from '../components/session/MobileHeader.js'
 import { Welcome } from '../components/session/Welcome.js'
 import { ensureApiKey } from '../components/settings/settingsDialogState.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
+import { ConversationSearch } from '../components/search/ConversationSearch.js'
+import { ShareView } from '../components/share/ShareView.js'
 import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
@@ -27,7 +29,15 @@ import { closeMobileSider } from '../components/sider/mobileSiderState.js'
 import { MobileSider, Sider } from '../components/sider/Sider.js'
 import styles from './App.module.css'
 
+const SHARE_ROUTE = /^\/(?:share|s)\/([A-Za-z0-9_-]+)\/?$/
+
+/** /share/<id> 走官方风格的只读分享页，不初始化聊天与 API Key 弹窗 */
 export const App = () => {
+  const shareId = SHARE_ROUTE.exec(window.location.pathname)?.[1]
+  return shareId ? <ShareView shareId={shareId} /> : <MainApp />
+}
+
+const MainApp = () => {
   const t = useTranslate()
   const isMobile = useIsMobile()
   const locale = useSettings((state) => state.locale)
@@ -141,6 +151,7 @@ export const App = () => {
         <SearchPanel />
       </div>
       <SettingsDialog />
+      <ConversationSearch />
       <Toast />
     </>
   )

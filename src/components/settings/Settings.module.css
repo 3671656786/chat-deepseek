@@ -658,3 +658,40 @@
   border-radius: 999px;
   background: var(--dsw-alias-brand-primary);
 }
+
+.shareManage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--dsw-alias-border-default);
+}
+
+.shareManageRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-default);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-3);
+}
+
+.shareManageInfo {
+  min-width: 0;
+}
+
+.shareManageTitle {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shareManageActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
