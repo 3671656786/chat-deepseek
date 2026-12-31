@@ -72,6 +72,25 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 
 启动后浏览器自动打开 **http://localhost:3000**，按 `Ctrl+C` 停止。端口可用 `PORT` 环境变量修改（如 `PORT=5000 node server/index.mjs`）。纯静态预览仍可用 `node scripts/serve.mjs`（默认 4173）。
 
+## 自动更新 / 下载 / 构建（推荐）
+
+仿照 ParseFlow 的双端自动脚本，一键完成「拉取更新 → 安装依赖 → 构建 → 重启服务」：
+
+| 操作 | Windows | macOS / Linux |
+| --- | --- | --- |
+| 自动更新并启动 | 双击 `auto.bat` | `bash auto.sh` 或 `curl -fsSL https://raw.githubusercontent.com/3671656786/chat-deepseek/main/auto.sh \| bash` |
+| 注册 PM2 托管与开机自启 | 双击 `pm2-register.bat` | `bash pm2-register.sh` |
+| 其他命令 | `node scripts/auto.mjs <命令>` | 同左 |
+
+可用命令：`install` / `update`（完整流程）、`start`、`stop`、`restart`、`status`、`pm2`（PM2 注册）。
+
+安全与稳定设计：
+
+- **数据目录不覆盖**：`server/data/`（账号、密钥、日志）已 gitignore，脚本永不删除或覆盖；检测到本地未提交改动时自动跳过代码覆盖。
+- **完整历史克隆**：不用 `--depth=1`，避免后续 push 缺少对象；明确合并 `origin/main`，不 `reset --hard`。
+- **下载源回退**：GitHub 直连失败自动切 `gh-proxy.com`；依赖安装失败自动切 npmmirror 镜像。
+- **PM2 支持**：有 PM2 时通过 `ecosystem.config.cjs` 启动并 `pm2 save`，无 PM2 时回退内置后台进程；重启前等待端口释放，启动后以 `/api/health` 校验。
+
 ## 后端与模型接入
 
 后端位于 `server/`，仅使用 Node 内置模块，无需额外依赖：

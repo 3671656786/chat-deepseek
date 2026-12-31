@@ -72,6 +72,20 @@ Start the zero-dependency backend, which serves both `dist/` and `/api/*`:
 
 The browser opens **http://localhost:3000** automatically; press `Ctrl+C` to stop. Change the port with `PORT` (e.g. `PORT=5000 node server/index.mjs`). For static-only preview, use `node scripts/serve.mjs` (port 4173).
 
+## Auto update / download / build (recommended)
+
+Cross-platform scripts modeled after ParseFlow: pull updates → install deps → build → restart service in one step.
+
+| Action | Windows | macOS / Linux |
+| --- | --- | --- |
+| Auto update & start | double-click `auto.bat` | `bash auto.sh` or `curl -fsSL https://raw.githubusercontent.com/3671656786/chat-deepseek/main/auto.sh \| bash` |
+| Register PM2 & startup | double-click `pm2-register.bat` | `bash pm2-register.sh` |
+| Other commands | `node scripts/auto.mjs <cmd>` | same |
+
+Commands: `install` / `update`, `start`, `stop`, `restart`, `status`, `pm2`.
+
+Safety design: `server/data/` (accounts, secret, logs) is gitignored and never overwritten; local uncommitted edits are protected; clones use full history (no `--depth=1`); GitHub failures fall back to `gh-proxy.com`, dependency installs fall back to npmmirror; PM2 is used via `ecosystem.config.cjs` when available, with `/api/health` verification after restart.
+
 ## Backend & model providers
 
 The backend in `server/` uses only Node built-ins:
