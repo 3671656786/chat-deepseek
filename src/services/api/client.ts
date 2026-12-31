@@ -18,10 +18,10 @@ const ANTHROPIC_BASE_URL = `${API_ORIGIN}/anthropic/v1`
 /** 引用 Files API 上传的图片、调用 Anthropic 兼容 Files API 时必须携带 */
 const FILES_BETA = 'files-api-2025-04-14'
 
-/** 将当前模型接入配置传给后端网关，由其完成协议适配与转发 */
-const gatewayHeaders = (): Record<string, string> => {
+/** 将当前模型接入配置传给后端网关，由其完成协议适配与转发；overrideKey 用于校验尚未保存的新 Key */
+const gatewayHeaders = (overrideKey?: string): Record<string, string> => {
   const { provider, apiKey, accountToken } = useSettings.getState()
-  const config = { ...provider, apiKey }
+  const config = { ...provider, apiKey: overrideKey ?? apiKey }
   return {
     'X-Provider-Config': btoa(unescape(encodeURIComponent(JSON.stringify(config)))).replace(
       /\+/g,
@@ -108,7 +108,7 @@ const anthropicHeaders = (apiKey: string, beta: boolean): Record<string, string>
 export const verifyApiKey = async (apiKey: string, signal?: AbortSignal): Promise<void> => {
   await request(`${API_ORIGIN}/models`, {
     method: 'GET',
-    headers: { ...gatewayHeaders(), Authorization: `Bearer ${apiKey}` },
+    headers: { ...gatewayHeaders(apiKey), Authorization: `Bearer ${apiKey}` },
     signal,
   })
 }

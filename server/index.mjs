@@ -116,11 +116,13 @@ const relayResponse = async (res, upstream) => {
 const handleGateway = async (req, res, pathname) => {
   const provider = resolveProvider(req)
 
-  // GET /models：校验 Key 或列出模型
+  // GET /models：校验 Key 或列出模型；以请求头 Bearer 为准，避免修改 Key 时被已保存的旧 Key 覆盖
   if (pathname === '/models' && req.method === 'GET') {
+    const auth = String(req.headers.authorization || '')
+    const keyToVerify = auth.startsWith('Bearer ') ? auth.slice(7).trim() : provider.apiKey
     const upstream = await fetch(`${provider.baseUrl}${provider.modelsPath}`, {
       method: 'GET',
-      headers: authHeaders(provider),
+      headers: authHeaders({ ...provider, apiKey: keyToVerify }),
     })
     await relayResponse(res, upstream)
     return
