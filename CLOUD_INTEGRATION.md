@@ -1,18 +1,20 @@
 # 外置登录与云端保存 · 对接说明
 
-> 面向另一个项目的 API 开发人员。本文档说明 `chat-deepseek` 当前的账号与云端保存实现状态、预留接口，以及对接所需协议。
+> 本文档说明 `chat-deepseek` 的账号与云端保存实现状态、协议与配置方式。
+> **当前版本已完整接入 ParseFlow 外置登录、设备授权与云端 KV 保存**；`AUTH_MODE=local` 为默认回退。
+> 配置示例见 [examples/parseflow-env.md](examples/parseflow-env.md)，环境变量模板见 [.env.example](.env.example)。
 
-## 一、当前状态（重要）
+## 一、当前状态
 
 | 能力 | 状态 | 位置 |
 | --- | --- | --- |
-| 登录 / 注册 / JWT 鉴权 | **已实现（本地账号）** | `server/auth.mjs`、`server/data/users.json` |
-| 登录界面与「未登录禁用云端保存」门控 | **已实现** | `src/components/settings/AccountSettings.tsx` |
-| `/api/cloud/*` 鉴权路由骨架 | **已实现，未接存储** | `server/index.mjs` |
-| 云端保存实际存储 | **预留，未实现**（返回 `501 CLOUD_NOT_CONFIGURED`） | `server/store.mjs` |
-| 外置登录（对接你们项目的账号体系） | **预留，未实现** | 替换 `server/auth.mjs` 或在 `/api/auth/*` 内转发 |
+| 本地账号（注册 / 登录 / JWT） | **已实现（默认 `AUTH_MODE=local`）** | `server/auth.mjs`、`server/data/users.json` |
+| ParseFlow 外置登录（注册 / 登录 / token 校验缓存） | **已实现（`AUTH_MODE=parseflow`）** | `server/parseflow.mjs`、`server/auth.mjs` |
+| 设备授权登录（start / poll / apiKey 凭据） | **已实现** | `/api/pf-auth/start`、`/api/pf-auth/wait` |
+| 云端保存（PF 云端 KV，`ns=sessions`） | **已实现** | `setCloudStore(createCloudStore())` |
+| 前端账号与云端面板（注册引导 + 设备授权） | **已实现** | `src/components/settings/AccountSettings.tsx` |
 
-**结论**：目前是「本地账号可用 + 云同步接口占位」。账号与云端存储都可以替换成你们项目的 API，前端只需极小改动或零改动。
+**结论**：设置 `AUTH_MODE=parseflow` 并在本地 `.env` 填入 `PARSEFLOW_CLIENT_ID` / `PARSEFLOW_CLIENT_SECRET` 即可启用，凭据只存服务端，前端零硬编码。
 
 ## 二、现有账号接口（可保持兼容）
 
@@ -150,3 +152,14 @@ setCloudStore({
 | `server/config.mjs` | `CLOUD_API_BASE_URL`、`AUTH_SECRET`、`PORT` |
 | `src/services/account.ts` | 前端登录 / 注册 / 云端会话调用 |
 | `src/services/chat/types.ts` | 会话与消息块类型定义 |
+
+## 八、ParseFlow 已实现对接（`AUTH_MODE=parseflow`）
+
+详细配置步骤与联调示例见 [examples/parseflow-env.md](examples/parseflow-env.md)。
+
+- **凭据来源**：`PARSEFLOW_API_BASE`、`PARSEFLOW_CLIENT_ID`、`PARSEFLOW_CLIENT_SECRET` 均从本地 `.env` 读取（`server/config.mjs` 零依赖加载，系统环境变量优先）；`.env` 已 gitignore。
+- **账号转发**：`register()` / `login()` 转发 PF `/api/auth/{register,login}`，返回 PF opaque token，前端 localStorage 结构不变。
+- **校验与映射**：`verifyToken()` 调 `POST /api/external-auth/token/verify`（120 秒内存缓存）；`userId → sessionToken` 映射内存保存 20 小时，用于云存储转发；服务重启后凭 PF token 自动重建映射。
+- **云端 KV**：`/api/cloud/*` 映射到 PF `/api/external-auth/cloud/sessions`（`ns=sessions`，`key=会话ID`，`value=统一会话JSON`），带 `X-Client-Id` / `X-Client-Secret` / `Authorization: Bearer <token>`；列表接口逐条读取并组装 `{sessions:[...]}`。
+- **设备授权**：`POST /api/pf-auth/start` → 展示 `user_code` 与 `verifyUrl` → `POST /api/pf-auth/wait?device=...` 轮询（pending / slow_down / authorized / expired / used / insufficient_credits）。
+- **验收脚本**：`node scripts/test-pf-integration.mjs`（本地 mock PF 服务，15 项全链路断言）。

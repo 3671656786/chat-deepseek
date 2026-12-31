@@ -618,3 +618,15 @@
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
+
+.pfLink {
+  color: var(--dsw-alias-brand-text);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  word-break: break-all;
+}
+
+.pfLink:hover {
+  opacity: 0.8;
+}

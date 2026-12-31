@@ -99,7 +99,11 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 - **自定义 API**：设置 →「模型接入」可选预设模板（DeepSeek / OpenAI / Anthropic / 自定义 OpenAI 兼容 / 自定义 Anthropic 兼容），或填写自定义 API 地址、协议、模型名；API Key 仍在「数据管理」中填写。请求经 `X-Provider-Config` 传给后端网关，Key 不落盘到服务器。
 - **跨模型兼容**：后端网关把 OpenAI / Anthropic 两类上游统一转换为前端现有的 Anthropic SSE 事件流；会话以统一格式（`schemaVersion: 1`）保存，切换模型后可继续对话。
 - **账号与云端保存**：设置 →「账号与云端」注册/登录后可使用云端保存。后端已提供注册、登录（JWT）、`/api/cloud/*` 鉴权接口骨架，账号存于 `server/data/users.json`（已 gitignore）。
-- **云端保存预留**：第 6 项需求「调用另一个项目的 API」尚未实现。云端存储通过 `server/store.mjs` 的 `setCloudStore(adapter)` 注入，未配置时 `/api/cloud/*` 返回 `501 CLOUD_NOT_CONFIGURED`。接入时在 `server/index.mjs` 启动前调用 `setCloudStore({ handle({ method, path, query, userId, body }) { ... } })` 即可，无需改动鉴权与前端。外置登录与云同步的完整对接协议见 [CLOUD_INTEGRATION.md](CLOUD_INTEGRATION.md)。
+- **ParseFlow 登录与云端保存（已实现）**：在 `AUTH_MODE=parseflow` 下，账号与云端保存均对接 [ParseFlow](https://api.xiaoqirui.top/)：前往该站注册账号并在管理后台「外部应用」创建机密客户端，把签发的 `client_id` / `client_secret` 填入本地 `.env`（见 [.env.example](.env.example) 与 [配置示例](examples/parseflow-env.md)）。`client_secret` 只存服务端，绝不入库或进前端。
+  - 账号密码登录转发 PF；另支持**设备授权免密登录**（展示 `user_code` → 用户在 PF 用户中心确认 → 自动换取凭据与 `apiKey`）。
+  - 云端会话保存在 PF 云端 KV（`ns=sessions`），使用 `schemaVersion: 1` 统一格式，支持跨模型继续对话；token 校验缓存 120 秒，失效返回 401 触发重登。
+  - 默认 `AUTH_MODE=local` 保持本地账号模式；未配置 PF 时 `/api/cloud/*` 返回 `501 CLOUD_NOT_CONFIGURED`。
+  - 验收：`node scripts/test-pf-integration.mjs`。完整协议见 [CLOUD_INTEGRATION.md](CLOUD_INTEGRATION.md)。
 
 > 静态部署模式：若不需要后端，可用 `createConfig({ apiOrigin: 'https://api.deepseek.com' })` 构建后部署 `dist/`，此时账号与云端保存不可用。
 

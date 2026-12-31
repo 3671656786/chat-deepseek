@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { config, USERS_FILE, saveJson } from './config.mjs'
 import { loadUsers } from './store.mjs'
+import { isParseFlowMode, externalAuth, verifyExternalToken, getExternalUser } from './parseflow.mjs'
 
 const TOKEN_TTL = 7 * 24 * 60 * 60 * 1000
 
@@ -30,7 +31,10 @@ export const signToken = (userId) => {
   return `${header}.${payload}.${sig}`
 }
 
-export const verifyToken = (token) => {
+export const verifyToken = async (token) => {
+  if (isParseFlowMode()) {
+    return verifyExternalToken(token)
+  }
   const parts = String(token || '').split('.')
   if (parts.length !== 3) return null
   const [header, payload, sig] = parts
@@ -54,7 +58,10 @@ export const extractBearer = (req) => {
   return auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
 }
 
-export const register = (username, password) => {
+export const register = async (username, password) => {
+  if (isParseFlowMode()) {
+    return externalAuth('register', username, password)
+  }
   const name = String(username || '').trim()
   const pass = String(password || '')
   if (!/^[a-zA-Z0-9_-]{3,32}$/.test(name)) {
@@ -78,7 +85,10 @@ export const register = (username, password) => {
   return { user: { id: user.id, username: user.username }, token: signToken(user.id) }
 }
 
-export const login = (username, password) => {
+export const login = async (username, password) => {
+  if (isParseFlowMode()) {
+    return externalAuth('login', username, password)
+  }
   const name = String(username || '').trim()
   const pass = String(password || '')
   const users = loadUsers()
@@ -90,6 +100,9 @@ export const login = (username, password) => {
 }
 
 export const getUserById = (id) => {
+  if (isParseFlowMode()) {
+    return getExternalUser(id)
+  }
   const user = loadUsers().find((u) => u.id === id)
   return user ? { id: user.id, username: user.username, createdAt: user.createdAt } : null
 }

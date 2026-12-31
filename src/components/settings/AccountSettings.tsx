@@ -1,7 +1,18 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { loginAccount, logoutAccount, registerAccount } from '../../services/account.js'
-import { useSettings } from '../../services/settings.js'
+import {
+  fetchAuthConfig,
+  fetchCloudSessions,
+  loginAccount,
+  logoutAccount,
+  pollDeviceAuth,
+  registerAccount,
+  setAccount as commitAccount,
+  startDeviceAuth,
+  type AuthConfig,
+  type DeviceStart,
+} from '../../services/account.js'
+import { setCloudSync, useSettings } from '../../services/settings.js'
 import { Button } from '../base/Button.js'
 import { showToast } from '../base/toastState.js'
 import styles from './Settings.module.css'
@@ -9,12 +20,66 @@ import styles from './Settings.module.css'
 export const AccountSettings = () => {
   const t = useTranslate()
   const user = useSettings((state) => state.accountUser)
+  const token = useSettings((state) => state.accountToken)
   const cloudSync = useSettings((state) => state.cloudSync)
+  const [config, setConfig] = useState<AuthConfig | null>(null)
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [device, setDevice] = useState<DeviceStart | null>(null)
+  const [deviceError, setDeviceError] = useState('')
+
+  useEffect(() => {
+    void fetchAuthConfig().then(setConfig).catch(() => setConfig(null))
+  }, [])
+
+  useEffect(() => {
+    if (!device) {
+      return
+    }
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout>
+    let delay = (device.interval || 3) * 1000
+    const poll = async () => {
+      try {
+        const result = await pollDeviceAuth(device.deviceCode)
+        if (cancelled) {
+          return
+        }
+        if (result.status === 'authorized' && result.token && result.user) {
+          commitAccount(result.token, result.user)
+          setDevice(null)
+          setError('')
+          return
+        }
+        if (result.status === 'pending' || result.status === 'slow_down') {
+          delay = (result.interval || device.interval || 3) * 1000
+        } else {
+          setDeviceError(t('accountDeviceFailed', { message: result.message || result.status }))
+          setDevice(null)
+          return
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setDeviceError(t('accountDeviceFailed', {
+            message: err instanceof Error ? err.message : String(err),
+          }))
+          setDevice(null)
+          return
+        }
+      }
+      if (!cancelled) {
+        timer = setTimeout(() => void poll(), delay)
+      }
+    }
+    timer = setTimeout(() => void poll(), delay)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [device, t])
 
   const submit = async () => {
     if (!username.trim() || !password || busy) {
@@ -37,10 +102,84 @@ export const AccountSettings = () => {
     }
   }
 
+  const startDevice = async () => {
+    setBusy(true)
+    setDeviceError('')
+    try {
+      setDevice(await startDeviceAuth())
+    } catch (err) {
+      setDeviceError(t('accountDeviceFailed', {
+        message: err instanceof Error ? err.message : String(err),
+      }))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggleCloudSync = async () => {
+    if (!token) {
+      return
+    }
+    if (!isPf) {
+      showToast({ key: 'cloudSyncNotReady' })
+      return
+    }
+    try {
+      await fetchCloudSessions(token)
+      setCloudSync(true)
+    } catch (err) {
+      showToast({
+        key: 'cloudSyncFailed',
+        params: { message: err instanceof Error ? err.message : String(err) },
+      })
+    }
+  }
+
+  if (device) {
+    return (
+      <div className={styles.accountPanel}>
+        <div className={styles.fieldLabel}>{t('accountDeviceLogin')}</div>
+        <div className={styles.commandCode}>{t('accountDeviceCode', { code: device.userCode })}</div>
+        <div className={styles.fieldHint}>{t('accountDeviceHint')}</div>
+        <div className={styles.panelActions}>
+          <a
+            className={styles.pfLink}
+            href={device.verifyUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t('accountDeviceOpen')}
+          </a>
+          <span className={styles.fieldHint}>{t('accountDeviceWaiting')}</span>
+          <Button variant="outlined" size="m" onClick={() => setDevice(null)}>
+            {t('accountDeviceCancel')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  const isPf = config?.parseflowEnabled === true
+
   if (!user) {
     return (
       <div className={styles.accountPanel}>
-        <div className={styles.fieldHint}>{t('accountLoginRequired')}</div>
+        {isPf ? (
+          <>
+            <div className={styles.fieldLabel}>{t('accountPfTitle')}</div>
+            <div className={styles.fieldHint}>{t('accountPfSignupGuide')}</div>
+            <a
+              className={styles.pfLink}
+              href={config.signupUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t('accountPfSignupLink')}
+            </a>
+          </>
+        ) : (
+          <div className={styles.fieldHint}>{t('accountLoginRequired')}</div>
+        )}
         <div className={styles.field}>
           <label className={styles.fieldLabel}>{t('accountUsername')}</label>
           <input
@@ -81,7 +220,13 @@ export const AccountSettings = () => {
           >
             {t(mode === 'login' ? 'accountRegister' : 'accountLogin')}
           </Button>
+          {config?.deviceAuthEnabled ? (
+            <Button variant="outlined" size="m" disabled={busy} onClick={() => void startDevice()}>
+              {t('accountDeviceLogin')}
+            </Button>
+          ) : null}
         </div>
+        {deviceError ? <div className={styles.error}>{deviceError}</div> : null}
       </div>
     )
   }
@@ -92,21 +237,25 @@ export const AccountSettings = () => {
       <div className={styles.switchRow}>
         <div className={styles.switchInfo}>
           <div className={styles.switchTitle}>{t('cloudSync')}</div>
-          <div className={styles.switchDesc}>{t('cloudSyncDescription')}</div>
+          <div className={styles.switchDesc}>
+            {isPf ? t('cloudSyncPfDescription') : t('cloudSyncDescription')}
+          </div>
         </div>
         <Button
           variant="outlined"
           size="m"
-          onClick={() => {
-            showToast({ key: 'cloudSyncNotReady' })
-          }}
           disabled={cloudSync}
+          onClick={() => void toggleCloudSync()}
         >
           {t('cloudSync')}
         </Button>
       </div>
       <div className={styles.panelActions}>
-        <Button variant="outlined" size="m" onClick={logoutAccount}>
+        <Button
+          variant="outlined"
+          size="m"
+          onClick={logoutAccount}
+        >
           {t('accountLogout')}
         </Button>
       </div>

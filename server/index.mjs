@@ -5,7 +5,15 @@ import { config, DIST_DIR } from './config.mjs'
 import { PROVIDER_TEMPLATES, getTemplate } from './templates.mjs'
 import { anthropicToOpenAI, openaiStreamToAnthropic } from './adapters.mjs'
 import { extractBearer, verifyToken, register, login, getUserById } from './auth.mjs'
-import { getCloudStore, cloudNotConfigured } from './store.mjs'
+import { setCloudStore, getCloudStore, cloudNotConfigured } from './store.mjs'
+import {
+  isParseFlowMode, createCloudStore, startDeviceAuth, pollDeviceAuth,
+} from './parseflow.mjs'
+
+// AUTH_MODE=parseflow 时注入 PF 云端 KV 适配器（凭据只存服务端）
+if (isParseFlowMode()) {
+  setCloudStore(createCloudStore())
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -198,11 +206,44 @@ const handleApi = async (req, res, pathname) => {
     sendJson(res, 200, { templates: PROVIDER_TEMPLATES })
     return
   }
+  // 账号模式与注册引导（公开）
+  if (pathname === '/api/auth/config' && req.method === 'GET') {
+    sendJson(res, 200, {
+      authMode: config.authMode,
+      parseflowEnabled: isParseFlowMode(),
+      signupUrl: `${config.parseflow.base}/`,
+      deviceAuthEnabled: isParseFlowMode(),
+    })
+    return
+  }
+  // 设备授权登录（仅 PF 模式）
+  if (pathname === '/api/pf-auth/start' && req.method === 'POST') {
+    if (!isParseFlowMode()) {
+      sendJson(res, 403, { error: { message: 'ParseFlow 账号模式未启用' } })
+      return
+    }
+    const { deviceName } = await parseJson(req)
+    const result = await startDeviceAuth(deviceName || 'chat-deepseek')
+    sendJson(res, result.error ? 502 : 200, result)
+    return
+  }
+  if (pathname === '/api/pf-auth/wait' && (req.method === 'POST' || req.method === 'GET')) {
+    if (!isParseFlowMode()) {
+      sendJson(res, 403, { error: { message: 'ParseFlow 账号模式未启用' } })
+      return
+    }
+    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`)
+    const device = url.searchParams.get('device') || (await parseJson(req).catch(() => ({}))).deviceCode
+    const result = await pollDeviceAuth(device)
+    sendJson(res, result.error ? 400 : 200, result)
+    return
+  }
   // 健康状态
   if (pathname === '/api/health' && req.method === 'GET') {
     sendJson(res, 200, {
       ok: true,
       cloudConfigured: Boolean(getCloudStore()),
+      authMode: config.authMode,
       defaultTemplate: config.defaultProvider.template,
     })
     return
@@ -210,20 +251,20 @@ const handleApi = async (req, res, pathname) => {
   // 注册
   if (pathname === '/api/auth/register' && req.method === 'POST') {
     const { username, password } = await parseJson(req)
-    const result = register(username, password)
+    const result = await register(username, password)
     sendJson(res, result.error ? 400 : 201, result)
     return
   }
   // 登录
   if (pathname === '/api/auth/login' && req.method === 'POST') {
     const { username, password } = await parseJson(req)
-    const result = login(username, password)
+    const result = await login(username, password)
     sendJson(res, result.error ? 401 : 200, result)
     return
   }
   // 当前用户 + 云同步接口：必须登录
   if (pathname.startsWith('/api/auth/') || pathname.startsWith('/api/cloud/')) {
-    const userId = verifyToken(extractBearer(req))
+    const userId = await verifyToken(extractBearer(req))
     if (!userId) {
       sendJson(res, 401, { error: { message: '请先登录' } })
       return

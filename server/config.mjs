@@ -4,6 +4,24 @@ import { fileURLToPath } from 'node:url'
 import { randomBytes } from 'node:crypto'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+/** 零依赖读取根目录 .env，已存在的系统环境变量优先 */
+const loadEnvFile = () => {
+  try {
+    for (const line of readFileSync(join(root, '.env'), 'utf8').split(/\r?\n/)) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#')) continue
+      const eq = trimmed.indexOf('=')
+      if (eq < 1) continue
+      const key = trimmed.slice(0, eq).trim()
+      let value = trimmed.slice(eq + 1).trim()
+      if (/^(['"]).*\1$/.test(value)) value = value.slice(1, -1)
+      if (process.env[key] === undefined) process.env[key] = value
+    }
+  } catch {}
+}
+loadEnvFile()
+
 export const DATA_DIR = process.env.DATA_DIR || join(root, 'server', 'data')
 export const DIST_DIR = join(root, 'dist')
 
@@ -29,6 +47,14 @@ export const config = {
   }),
   /** 云端保存对接的外部项目 API 地址，留空表示尚未配置 */
   cloudApiBaseUrl: process.env.CLOUD_API_BASE_URL || '',
+  /** 账号模式：local（默认）| parseflow */
+  authMode: process.env.AUTH_MODE === 'parseflow' ? 'parseflow' : 'local',
+  /** ParseFlow 平台配置，凭据只存服务端 */
+  parseflow: {
+    base: (process.env.PARSEFLOW_API_BASE || 'https://api.xiaoqirui.top').replace(/\/+$/, ''),
+    clientId: process.env.PARSEFLOW_CLIENT_ID || '',
+    clientSecret: process.env.PARSEFLOW_CLIENT_SECRET || '',
+  },
   /** JWT 签名密钥，自动生成并持久化到数据目录 */
   secret: (() => {
     if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET

@@ -1,6 +1,14 @@
-import { setAccount } from './settings.js'
+import { setAccount, type AccountUser } from './settings.js'
 
-const jsonRequest = async (path: string, body?: unknown, token?: string | null) => {
+export { setAccount } from './settings.js'
+
+type JsonRecord = Record<string, unknown>
+
+const jsonRequest = async (
+  path: string,
+  body?: unknown,
+  token?: string | null
+): Promise<JsonRecord> => {
   const response = await fetch(path, {
     method: body ? 'POST' : 'GET',
     headers: {
@@ -9,7 +17,7 @@ const jsonRequest = async (path: string, body?: unknown, token?: string | null) 
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
-  const data = (await response.json().catch(() => ({}))) as {
+  const data = (await response.json().catch(() => ({}))) as JsonRecord & {
     user?: { id: string; username: string }
     token?: string
     error?: { message?: string }
@@ -20,20 +28,29 @@ const jsonRequest = async (path: string, body?: unknown, token?: string | null) 
   return data
 }
 
+const str = (value: unknown, fallback = ''): string =>
+  typeof value === 'string' ? value : fallback
+const num = (value: unknown, fallback = 0): number =>
+  typeof value === 'number' ? value : fallback
+
 export const registerAccount = async (username: string, password: string) => {
   const data = await jsonRequest('/api/auth/register', { username, password })
-  if (data.token && data.user) {
-    setAccount(data.token, data.user)
+  const token = str(data.token)
+  const user = data.user as AccountUser | undefined
+  if (token && user) {
+    setAccount(token, user)
   }
-  return data.user
+  return user
 }
 
 export const loginAccount = async (username: string, password: string) => {
   const data = await jsonRequest('/api/auth/login', { username, password })
-  if (data.token && data.user) {
-    setAccount(data.token, data.user)
+  const token = str(data.token)
+  const user = data.user as AccountUser | undefined
+  if (token && user) {
+    setAccount(token, user)
   }
-  return data.user
+  return user
 }
 
 export const logoutAccount = () => setAccount(null, null)
@@ -41,3 +58,61 @@ export const logoutAccount = () => setAccount(null, null)
 /** 云端会话列表；外部云端 API 未配置时会返回 501，由调用方提示「待接入」 */
 export const fetchCloudSessions = async (token: string) =>
   jsonRequest('/api/cloud/sessions', undefined, token)
+
+export type AuthConfig = {
+  authMode: 'local' | 'parseflow'
+  parseflowEnabled: boolean
+  signupUrl: string
+  deviceAuthEnabled: boolean
+}
+
+export const fetchAuthConfig = async (): Promise<AuthConfig> => {
+  const data = await jsonRequest('/api/auth/config')
+  return {
+    authMode: data.authMode === 'parseflow' ? 'parseflow' : 'local',
+    parseflowEnabled: Boolean(data.parseflowEnabled),
+    signupUrl: str(data.signupUrl, 'https://api.xiaoqirui.top/'),
+    deviceAuthEnabled: Boolean(data.deviceAuthEnabled),
+  }
+}
+
+export type DeviceStart = {
+  deviceCode: string
+  userCode: string
+  verifyUrl: string
+  interval: number
+  expiresIn: number
+}
+
+export const startDeviceAuth = async (): Promise<DeviceStart> => {
+  const data = await jsonRequest('/api/pf-auth/start', { deviceName: 'chat-deepseek' })
+  return {
+    deviceCode: str(data.deviceCode),
+    userCode: str(data.userCode),
+    verifyUrl: str(data.verifyUrl),
+    interval: num(data.interval, 3),
+    expiresIn: num(data.expiresIn, 300),
+  }
+}
+
+export type DevicePoll = {
+  status: string
+  user?: { id: string; username: string }
+  token?: string
+  message?: string
+  interval?: number
+}
+
+export const pollDeviceAuth = async (deviceCode: string): Promise<DevicePoll> => {
+  const response = await fetch(
+    `/api/pf-auth/wait?device=${encodeURIComponent(deviceCode)}`,
+    { method: 'POST' }
+  )
+  const data = (await response.json().catch(() => ({}))) as DevicePoll & {
+    error?: { message?: string }
+  }
+  if (!response.ok && data.status !== 'expired' && data.status !== 'used') {
+    throw new Error(data.error?.message || `HTTP ${response.status}`)
+  }
+  return data
+}

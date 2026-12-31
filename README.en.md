@@ -94,7 +94,11 @@ The backend in `server/` uses only Node built-ins:
 - **Custom APIs**: Settings → Model API lets you pick a preset (DeepSeek / OpenAI / Anthropic / custom OpenAI-compatible / custom Anthropic-compatible) or enter a custom base URL, protocol, and model name. The API key stays in Settings → Data and is passed via `X-Provider-Config`, never persisted on the server.
 - **Cross-model compatibility**: The gateway converts OpenAI / Anthropic upstreams into the app's existing Anthropic SSE event format. Sessions use a canonical format (`schemaVersion: 1`), so switching models keeps the conversation usable.
 - **Accounts & cloud sync**: Settings → Account & Cloud provides sign-up / sign-in (JWT). `/api/cloud/*` is auth-protected; users are stored in `server/data/users.json` (gitignored).
-- **Cloud sync reserved**: Integration with your other project's API is intentionally left unimplemented. Inject an adapter via `setCloudStore(adapter)` in `server/store.mjs`; until configured, `/api/cloud/*` returns `501 CLOUD_NOT_CONFIGURED`. Integration protocol: [CLOUD_INTEGRATION.md](CLOUD_INTEGRATION.md).
+- **ParseFlow sign-in & cloud sync (implemented)**: With `AUTH_MODE=parseflow`, accounts and cloud storage integrate with [ParseFlow](https://api.xiaoqirui.top/). Register there, create a confidential client under Admin → External Apps, and put the issued `client_id` / `client_secret` in local `.env` (see [.env.example](.env.example) and the [setup example](examples/parseflow-env.md)). The secret stays server-side only.
+  - Password login forwards to PF; **device authorization (passwordless)** is also available (show `user_code`, user confirms in PF User Center, app exchanges credentials + `apiKey`).
+  - Cloud sessions use PF Cloud KV (`ns=sessions`) in canonical `schemaVersion: 1` format for cross-model continuity; token verification is cached 120s and expired tokens return 401.
+  - Default `AUTH_MODE=local` keeps local accounts; unconfigured `/api/cloud/*` returns `501 CLOUD_NOT_CONFIGURED`.
+  - Verify with `node scripts/test-pf-integration.mjs`; full protocol in [CLOUD_INTEGRATION.md](CLOUD_INTEGRATION.md).
 
 > Static-only mode: build with `createConfig({ apiOrigin: 'https://api.deepseek.com' })` and deploy `dist/`; accounts and cloud sync are unavailable in this mode.
 
