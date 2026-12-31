@@ -147,21 +147,33 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
       <div className={styles.bottom}>
         {selectMode ? (
           <div className={styles.shareBar}>
-            <button type="button" className={styles.shareBarItem} onClick={() =>
-              setSelectedIds(selectedIds.length === sessions.length ? [] : sessions.map((s) => s.id))
-            }>
+            <button
+              type="button"
+              className={`${styles.shareBarItem} ${styles.shareSelectAll}`}
+              onClick={() =>
+                setSelectedIds(selectedIds.length === sessions.length ? [] : sessions.map((s) => s.id))
+              }
+            >
               {t('shareSelectAll')}
             </button>
             <span className={styles.shareBarCount}>{t('shareSelected', { count: selectedIds.length })}</span>
-            <button type="button" className={styles.shareBarItem} onClick={() => {
-              setSelectMode(false)
-              setSelectedIds([])
-            }}>
+            <Button
+              variant="outlined"
+              size="s"
+              block
+              className={styles.shareCancel}
+              onClick={() => {
+                setSelectMode(false)
+                setSelectedIds([])
+              }}
+            >
               {t('shareCancel')}
-            </button>
+            </Button>
             <Button
               variant="primary"
               size="s"
+              block
+              className={styles.shareCreate}
               disabled={sharePending || selectedIds.length === 0}
               onClick={() => void handleCreateShare()}
             >
