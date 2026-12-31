@@ -36,6 +36,7 @@ import { showToast } from '../base/toastState.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { ProviderSettings } from './ProviderSettings.js'
 import { AccountSettings } from './AccountSettings.js'
+import { DeployCommands } from './DeployCommands.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
 import styles from './Settings.module.css'
 
@@ -65,6 +66,11 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
     value: 'account',
     label: 'settingDialogAsideAccountOptionLabel',
     icon: <IconDataOutline16 />,
+  },
+  {
+    value: 'deploy',
+    label: 'settingDialogAsideDeployOptionLabel',
+    icon: <IconDownloadOutline16 />,
   },
 ]
 
@@ -116,6 +122,8 @@ const SettingsContent = ({
             <ProviderSettings />
           ) : section === 'account' ? (
             <AccountSettings />
+          ) : section === 'deploy' ? (
+            <DeployCommands />
           ) : section === 'general' ? (
             <>
               <ThemeSetting />

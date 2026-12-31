@@ -200,4 +200,13 @@ export const en = {
   cloudSyncDescription: 'Store on the deployed server; external cloud API is not configured yet',
   cloudSyncDisabled: 'Sign in first to enable cloud sync',
   cloudSyncNotReady: 'Cloud sync API is reserved and not available yet',
+  settingDialogAsideDeployOptionLabel: 'One-click deploy',
+  deployCmdIntro: 'Copy a command to download, update, build and start automatically (requires Node.js 22.12+ and Git):',
+  deployCmdLinux: 'Linux / macOS one-click deploy',
+  deployCmdLinuxHint: 'Clones or updates code, installs deps, builds and starts at http://localhost:3000',
+  deployCmdWindows: 'Windows one-click deploy (PowerShell)',
+  deployCmdWindowsHint: 'Downloads auto.bat and runs it; you can also double-click auto.bat directly',
+  deployCmdPm2: 'PM2 daemon + startup on server',
+  deployCmdPm2Hint: 'Runs under PM2 with startup registration (recommended for Linux servers)',
+  deployCmdSafety: 'Safety: server/data/ (accounts, secret, logs) is never overwritten; local uncommitted edits are protected.',
 } satisfies Record<keyof typeof zh, string>

@@ -78,8 +78,9 @@ Cross-platform scripts modeled after ParseFlow: pull updates â†’ install deps â†
 
 | Action | Windows | macOS / Linux |
 | --- | --- | --- |
-| Auto update & start | double-click `auto.bat` | `bash auto.sh` or `curl -fsSL https://raw.githubusercontent.com/3671656786/chat-deepseek/main/auto.sh \| bash` |
-| Register PM2 & startup | double-click `pm2-register.bat` | `bash pm2-register.sh` |
+| Auto update & start | double-click `auto.bat` | `curl -fsSL https://raw.githubusercontent.com/3671656786/chat-deepseek/main/auto.sh \| bash` (installs to `~/chat-deepseek`) |
+| Register PM2 & startup | double-click `pm2-register.bat` | `curl -fsSL https://raw.githubusercontent.com/3671656786/chat-deepseek/main/pm2-register.sh \| bash` |
+| Run local script | `auto.bat` | `bash auto.sh` / `bash pm2-register.sh` |
 | Other commands | `node scripts/auto.mjs <cmd>` | same |
 
 Commands: `install` / `update`, `start`, `stop`, `restart`, `status`, `pm2`.

@@ -78,8 +78,9 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 
 | 操作 | Windows | macOS / Linux |
 | --- | --- | --- |
-| 自动更新并启动 | 双击 `auto.bat` | `bash auto.sh` 或 `curl -fsSL https://raw.githubusercontent.com/3671656786/chat-deepseek/main/auto.sh \| bash` |
-| 注册 PM2 托管与开机自启 | 双击 `pm2-register.bat` | `bash pm2-register.sh` |
+| 自动更新并启动 | 双击 `auto.bat` | `curl -fsSL https://raw.githubusercontent.com/3671656786/chat-deepseek/main/auto.sh \| bash`（默认装到 `~/chat-deepseek`） |
+| 注册 PM2 托管与开机自启 | 双击 `pm2-register.bat` | `curl -fsSL https://raw.githubusercontent.com/3671656786/chat-deepseek/main/pm2-register.sh \| bash` |
+| 本地脚本运行 | `auto.bat` | `bash auto.sh` / `bash pm2-register.sh` |
 | 其他命令 | `node scripts/auto.mjs <命令>` | 同左 |
 
 可用命令：`install` / `update`（完整流程）、`start`、`stop`、`restart`、`status`、`pm2`（PM2 注册）。

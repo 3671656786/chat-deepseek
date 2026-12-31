@@ -191,4 +191,13 @@ export const zh = {
   cloudSyncDescription: '保存到部署服务器；当前外部云端接口尚未配置',
   cloudSyncDisabled: '请先登录后再开启云端保存',
   cloudSyncNotReady: '云端保存接口待接入，暂不可用',
+  settingDialogAsideDeployOptionLabel: '一键部署',
+  deployCmdIntro: '复制命令即可自动下载、更新、构建并启动服务（需先安装 Node.js 22.12+ 与 Git）：',
+  deployCmdLinux: 'Linux / macOS 一键部署',
+  deployCmdLinuxHint: '自动克隆或更新代码、安装依赖、构建并启动于 http://localhost:3000',
+  deployCmdWindows: 'Windows 一键部署（PowerShell）',
+  deployCmdWindowsHint: '下载 auto.bat 并双击运行；或在资源管理器中双击自动执行',
+  deployCmdPm2: '服务器 PM2 托管 + 开机自启',
+  deployCmdPm2Hint: '通过 PM2 守护进程，并配置开机自启（Linux 服务器推荐）',
+  deployCmdSafety: '安全说明：server/data/（账号、密钥、日志）永不覆盖；本地未提交改动会自动保护，不会被强制覆盖。',
 } as const
