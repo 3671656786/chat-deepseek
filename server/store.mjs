@@ -13,7 +13,7 @@ export const loadUsers = () => {
 
 /**
  * 云端保存适配器预留：
- * 后续接入另一个项目的 API 时，调用 setCloudStore({ pull, push, deleteSession })
+ * 后续接入另一个项目的 API 时，调用 setCloudStore({ handle })
  * 替换默认的未配置实现即可，上层 REST 接口与鉴权无需改动。
  *
  * 统一会话格式（跨模型兼容）：

@@ -79,7 +79,7 @@ The backend in `server/` uses only Node built-ins:
 - **Custom APIs**: Settings → Model API lets you pick a preset (DeepSeek / OpenAI / Anthropic / custom OpenAI-compatible / custom Anthropic-compatible) or enter a custom base URL, protocol, and model name. The API key stays in Settings → Data and is passed via `X-Provider-Config`, never persisted on the server.
 - **Cross-model compatibility**: The gateway converts OpenAI / Anthropic upstreams into the app's existing Anthropic SSE event format. Sessions use a canonical format (`schemaVersion: 1`), so switching models keeps the conversation usable.
 - **Accounts & cloud sync**: Settings → Account & Cloud provides sign-up / sign-in (JWT). `/api/cloud/*` is auth-protected; users are stored in `server/data/users.json` (gitignored).
-- **Cloud sync reserved**: Integration with your other project's API is intentionally left unimplemented. Inject an adapter via `setCloudStore(adapter)` in `server/store.mjs`; until configured, `/api/cloud/*` returns `501 CLOUD_NOT_CONFIGURED`.
+- **Cloud sync reserved**: Integration with your other project's API is intentionally left unimplemented. Inject an adapter via `setCloudStore(adapter)` in `server/store.mjs`; until configured, `/api/cloud/*` returns `501 CLOUD_NOT_CONFIGURED`. Integration protocol: [CLOUD_INTEGRATION.md](CLOUD_INTEGRATION.md).
 
 > Static-only mode: build with `createConfig({ apiOrigin: 'https://api.deepseek.com' })` and deploy `dist/`; accounts and cloud sync are unavailable in this mode.
 
