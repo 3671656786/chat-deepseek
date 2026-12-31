@@ -2,7 +2,7 @@ import { config } from './config.mjs'
 
 const PF = config.parseflow
 const TOKEN_TTL = 20 * 60 * 60 * 1000   // PF sessionToken 24h，本地映射 20h 过期
-const VERIFY_TTL = 120 * 1000           // token/verify 缓存 120s
+const VERIFY_TTL = 60 * 1000            // token/verify 缓存 60 秒
 
 const tokenByUser = new Map()           // userId -> { token, expireAt }
 const verifyCache = new Map()           // token -> { userId, expireAt }
@@ -81,13 +81,20 @@ export const verifyExternalToken = async (token) => {
     const { res, json } = await pfFetch('/api/external-auth/token/verify', {
       body: clientBody({ token }),
     })
-    if (!res.ok || !json.data?.valid) return null
+    if (!res.ok || !json.data?.valid) {
+      verifyCache.delete(token)
+      return null
+    }
     const userId = String(json.data.userId ?? json.data.uid ?? '')
-    if (!userId) return null
+    if (!userId) {
+      verifyCache.delete(token)
+      return null
+    }
     verifyCache.set(token, { userId, expireAt: Date.now() + VERIFY_TTL })
     saveUserToken(userId, token, json.data.username)
     return userId
   } catch {
+    verifyCache.delete(token)
     return null
   }
 }

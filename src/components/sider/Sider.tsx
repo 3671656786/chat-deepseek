@@ -1,6 +1,10 @@
 import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
+import { copyText } from '../../utils/clipboard.js'
+import * as db from '../../services/chat/db.js'
+import { createShare, shareUrl } from '../../services/share.js'
+import { useSettings } from '../../services/settings.js'
 import { IconPanelLeftOutline16, IconSettingsOutline16, NewChatIcon } from '../base/icons.js'
 import { setSiderCollapsed } from '../../services/settings.js'
 import { groupSessions } from '../../services/chat/sessionGroups.js'
@@ -24,6 +28,38 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
   const [deletePending, setDeletePending] = useState(false)
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [sharePending, setSharePending] = useState(false)
+  const [shareLink, setShareLink] = useState('')
+  const [copied, setCopied] = useState(false)
+  const token = useSettings((state) => state.accountToken)
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
+
+  const handleCreateShare = async () => {
+    if (!token || sharePending || selectedIds.length === 0) {
+      return
+    }
+    setSharePending(true)
+    try {
+      const payload = await Promise.all(selectedIds.map((id) => db.loadSession(id)))
+      const result = await createShare(token, payload.filter(Boolean))
+      setShareLink(shareUrl(result.id))
+      setSelectMode(false)
+      setSelectedIds([])
+    } catch (err) {
+      showToast({
+        key: 'shareCreateFailed',
+        type: 'error',
+        params: { message: err instanceof Error ? err.message : String(err) },
+      })
+    } finally {
+      setSharePending(false)
+    }
+  }
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -53,13 +89,27 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
         <div className={styles.appName}>{t('appName')}</div>
-        <IconButton
-          size="m"
-          icon={<IconPanelLeftOutline16 />}
-          tooltip={t('collapseSiderbarButton')}
-          tooltipPlacement="bottom"
-          onClick={() => (mobile ? closeMobileSider() : setSiderCollapsed(true))}
-        />
+        <div className={styles.topActions}>
+          {token ? (
+            <IconButton
+              size="m"
+              icon={<span className={styles.selectIcon}>☑</span>}
+              tooltip={t('shareSelectMode')}
+              tooltipPlacement="bottom"
+              onClick={() => {
+                setSelectMode(!selectMode)
+                setSelectedIds([])
+              }}
+            />
+          ) : null}
+          <IconButton
+            size="m"
+            icon={<IconPanelLeftOutline16 />}
+            tooltip={t('collapseSiderbarButton')}
+            tooltipPlacement="bottom"
+            onClick={() => (mobile ? closeMobileSider() : setSiderCollapsed(true))}
+          />
+        </div>
       </div>
       <button
         type="button"
@@ -85,6 +135,9 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
                   session={session}
                   active={session.id === activeId}
                   onDelete={() => setDeleting(session)}
+                  selectMode={selectMode}
+                  selected={selectedIds.includes(session.id)}
+                  onToggleSelect={() => toggleSelect(session.id)}
                 />
               ))}
             </div>
@@ -92,13 +145,71 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         </div>
       </div>
       <div className={styles.bottom}>
-        <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
-          <span className={styles.settingsIcon}>
-            <IconSettingsOutline16 />
-          </span>
-          <span className={styles.settingsLabel}>{t('settings')}</span>
-        </button>
+        {selectMode ? (
+          <div className={styles.shareBar}>
+            <button type="button" className={styles.shareBarItem} onClick={() =>
+              setSelectedIds(selectedIds.length === sessions.length ? [] : sessions.map((s) => s.id))
+            }>
+              {t('shareSelectAll')}
+            </button>
+            <span className={styles.shareBarCount}>{t('shareSelected', { count: selectedIds.length })}</span>
+            <button type="button" className={styles.shareBarItem} onClick={() => {
+              setSelectMode(false)
+              setSelectedIds([])
+            }}>
+              {t('shareCancel')}
+            </button>
+            <Button
+              variant="primary"
+              size="s"
+              disabled={sharePending || selectedIds.length === 0}
+              onClick={() => void handleCreateShare()}
+            >
+              {t('shareCreate')}
+            </Button>
+          </div>
+        ) : (
+          <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
+            <span className={styles.settingsIcon}>
+              <IconSettingsOutline16 />
+            </span>
+            <span className={styles.settingsLabel}>{t('settings')}</span>
+          </button>
+        )}
       </div>
+      {shareLink ? (
+        <Modal
+          title={t('shareCreated')}
+          closable
+          onClose={() => {
+            setShareLink('')
+            setCopied(false)
+          }}
+          footer={
+            <>
+              <Button variant="outlined" onClick={() => {
+                setShareLink('')
+                setCopied(false)
+              }}>
+                {t('close')}
+              </Button>
+              <Button variant="primary" onClick={async () => {
+                if (await copyText(shareLink)) {
+                  setCopied(true)
+                }
+              }}>
+                {t(copied ? 'copied' : 'shareCopy')}
+              </Button>
+            </>
+          }
+        >
+          <div className={styles.fieldHint}>{t('shareExpires')}</div>
+          <div className={styles.shareLinkBox}>{shareLink}</div>
+          <a className={styles.shareLinkOpen} href={shareLink} target="_blank" rel="noreferrer">
+            {t('shareOpen')}
+          </a>
+        </Modal>
+      ) : null}
       {deleting ? (
         <Modal
           title={t('deleteSessionModalContentTitle')}

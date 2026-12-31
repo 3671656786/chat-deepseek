@@ -84,3 +84,11 @@
     font-size: 16px;
   }
 }
+
+.checkbox {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  accent-color: var(--dsw-alias-brand-primary);
+}

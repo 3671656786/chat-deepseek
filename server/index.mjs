@@ -7,12 +7,14 @@ import { anthropicToOpenAI, openaiStreamToAnthropic } from './adapters.mjs'
 import { extractBearer, verifyToken, register, login, getUserById } from './auth.mjs'
 import { setCloudStore, getCloudStore, cloudNotConfigured } from './store.mjs'
 import {
-  isParseFlowMode, createCloudStore, startDeviceAuth, pollDeviceAuth,
+  isParseFlowMode, startDeviceAuth, pollDeviceAuth,
 } from './parseflow.mjs'
+import { listShares, createShare, deleteShare, getShare, renderSharePage } from './shares.mjs'
+import { createLocalCloudStore } from './local-cloud-store.mjs'
 
-// AUTH_MODE=parseflow 时注入 PF 云端 KV 适配器（凭据只存服务端）
+// PF 登录模式下启用云端保存：会话存本机 server/data/cloud/<userId>/，PF 仅负责账号鉴权
 if (isParseFlowMode()) {
-  setCloudStore(createCloudStore())
+  setCloudStore(createLocalCloudStore())
 }
 
 const MIME = {
@@ -307,6 +309,31 @@ const handleApi = async (req, res, pathname) => {
       return
     }
   }
+  // 分享链接：需登录，每用户最多 10 个活跃分享
+  if (pathname.startsWith('/api/shares')) {
+    const userId = await verifyToken(extractBearer(req))
+    if (!userId) {
+      sendJson(res, 401, { error: { message: '请先登录' } })
+      return
+    }
+    if (pathname === '/api/shares' && req.method === 'GET') {
+      sendJson(res, 200, { shares: listShares(userId).map(({ id, createdAt, expiresAt, sessions }) => ({
+        id, createdAt, expiresAt, count: sessions.length, title: sessions[0]?.title || '',
+      })) })
+      return
+    }
+    if (pathname === '/api/shares' && req.method === 'POST') {
+      const { sessions } = await parseJson(req)
+      sendJson(res, 201, createShare(userId, sessions))
+      return
+    }
+    const m = /^\/api\/shares\/([A-Za-z0-9_-]+)$/.exec(pathname)
+    if (m && req.method === 'DELETE') {
+      deleteShare(userId, m[1])
+      sendJson(res, 200, { ok: true })
+      return
+    }
+  }
   sendJson(res, 404, { error: { message: '未知 API' } })
 }
 
@@ -340,6 +367,15 @@ const server = createServer(async (req, res) => {
     const pathname = decodeURIComponent((req.url || '/').split('?')[0])
     if (pathname.startsWith('/api/')) {
       await handleApi(req, res, pathname)
+    } else if (/^\/s\/[A-Za-z0-9_-]+$/.test(pathname)) {
+      const share = getShare(pathname.slice(3))
+      if (!share) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+        res.end('分享链接不存在或已过期')
+      } else {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+        res.end(renderSharePage(share))
+      }
     } else if (
       pathname === '/models' ||
       pathname === '/anthropic/v1/messages' ||

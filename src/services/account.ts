@@ -4,6 +4,26 @@ export { setAccount } from './settings.js'
 
 type JsonRecord = Record<string, unknown>
 
+/** 登录失效事件：任何云端/分享接口返回 401 时触发，清除本地账号并提示重登 */
+export const AUTH_EXPIRED_EVENT = 'chat-demo:auth-expired'
+
+export class AuthExpiredError extends Error {
+  constructor(message = '登录已失效，请重新登录') {
+    super(message)
+    this.name = 'AuthExpiredError'
+  }
+}
+
+/** 区分「账号密码错误（登录接口 401）」与「Token 失效（其他接口 401）」 */
+export const handleUnauthorized = (path: string, status: number, message?: string): never => {
+  if (status === 401 && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/register')) {
+    setAccount(null, null)
+    window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT))
+    throw new AuthExpiredError()
+  }
+  throw new Error(message || `HTTP ${status}`)
+}
+
 const jsonRequest = async (
   path: string,
   body?: unknown,
@@ -23,7 +43,8 @@ const jsonRequest = async (
     error?: { message?: string }
   }
   if (!response.ok) {
-    throw new Error(data.error?.message || `HTTP ${response.status}`)
+    const msg = typeof data.error === 'string' ? data.error : data.error?.message
+    handleUnauthorized(path, response.status, msg)
   }
   return data
 }

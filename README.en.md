@@ -96,7 +96,8 @@ The backend in `server/` uses only Node built-ins:
 - **Accounts & cloud sync**: Settings → Account & Cloud provides sign-up / sign-in (JWT). `/api/cloud/*` is auth-protected; users are stored in `server/data/users.json` (gitignored).
 - **ParseFlow sign-in & cloud sync (implemented)**: With `AUTH_MODE=parseflow`, accounts and cloud storage integrate with [ParseFlow](https://api.xiaoqirui.top/). Register there, create a confidential client under Admin → External Apps, and put the issued `client_id` / `client_secret` in local `.env` (see [.env.example](.env.example) and the [setup example](examples/parseflow-env.md)). The secret stays server-side only.
   - Local sign-up is disabled in PF mode (`/api/auth/register` returns 403 and the UI hides the sign-up button; register & bind on PF first). Password login forwards to PF; **device authorization (passwordless)** is also available (show `user_code`, user confirms in PF User Center, app exchanges credentials + `apiKey`).
-  - Cloud sessions use PF Cloud KV (`ns=sessions`) in canonical `schemaVersion: 1` format for cross-model continuity; token verification is cached 120s and expired tokens return 401.
+  - Cloud sessions are stored on **this server** under `server/data/cloud/<userId>/` (canonical `schemaVersion: 1`, 100MB/user); PF only handles authentication. Each upload verifies the token (cached 60 seconds; failures return 401 and prompt re-sign-in).
+  - Includes **usage details** (cache hit/miss/output tokens and amounts) and **conversation sharing** (select conversations in the sidebar → create a share link stored in `server/data/shares.json`, max 10 active shares per user, 7-day expiry).
   - Default `AUTH_MODE=local` keeps local accounts; unconfigured `/api/cloud/*` returns `501 CLOUD_NOT_CONFIGURED`.
   - Verify with `node scripts/test-pf-integration.mjs`; full protocol in [CLOUD_INTEGRATION.md](CLOUD_INTEGRATION.md).
 

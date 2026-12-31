@@ -13,10 +13,16 @@ export const SessionItem = memo(function SessionItem({
   session,
   active,
   onDelete,
+  selectMode = false,
+  selected = false,
+  onToggleSelect,
 }: {
   session: SessionSummary
   active: boolean
   onDelete: () => void
+  selectMode?: boolean
+  selected?: boolean
+  onToggleSelect?: () => void
 }) {
   const t = useTranslate()
   const [editing, setEditing] = useState(false)
@@ -51,12 +57,26 @@ export const SessionItem = memo(function SessionItem({
     <div
       className={clsx(styles.item, active && styles.active)}
       onClick={() => {
+        if (selectMode) {
+          onToggleSelect?.()
+          return
+        }
         selectSession(session.id)
         closeMobileSider()
       }}
     >
+      {selectMode ? (
+        <input
+          type="checkbox"
+          className={styles.checkbox}
+          checked={selected}
+          readOnly
+          aria-label={displayTitle}
+        />
+      ) : null}
       <div className={styles.title}>{displayTitle}</div>
-      <div className={styles.action} onClick={(event) => event.stopPropagation()}>
+      {!selectMode ? (
+        <div className={styles.action} onClick={(event) => event.stopPropagation()}>
         <Menu
           options={[
             {
@@ -78,7 +98,8 @@ export const SessionItem = memo(function SessionItem({
             <IconButton icon={<IconEllipsisOutline16 />} aria-label={t('more')} onClick={toggle} />
           )}
         </Menu>
-      </div>
+        </div>
+      ) : null}
     </div>
   )
 })

@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import fs from 'node:fs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const PF_PORT = 19999
@@ -111,6 +112,17 @@ const assert = (cond, label) => {
   if (!cond) throw new Error(`FAIL: ${label} | last=${JSON.stringify(last)}`)
   console.log(`  [PASS] ${label}`)
 }
+// 清理本测试用户 u1 的历史残留，不影响真实用户数据
+const TEST_DIR = join(ROOT, 'server', 'data')
+fs.rmSync(join(TEST_DIR, 'users', 'homes', 'u1'), { recursive: true, force: true })
+try {
+  const sharesFile = join(TEST_DIR, 'shares.json')
+  if (fs.existsSync(sharesFile)) {
+    const items = JSON.parse(fs.readFileSync(sharesFile, 'utf8'))
+    fs.writeFileSync(sharesFile, JSON.stringify(items.filter((s) => s.userId !== 'u1'), null, 2))
+  }
+} catch {}
+
 const check = async (path, opts) => {
   last = await call(path, opts)
   return last
@@ -163,7 +175,12 @@ try {
 
   const session = { schemaVersion: 1, id: 'sess_1', title: '测试会话', messages: [{ id: 'm1', role: 'user', content: '你好' }] }
   const put = await check('/api/cloud/sessions/sess_1', { method: 'PUT', body: session, token: login.json.token })
-  assert(put.status === 200 && put.json.ok === true, 'PUT 会话写入 PF 云端 KV（ns=sessions）')
+  assert(put.status === 200 && put.json.ok === true, 'PUT 会话写入本机 server/data/cloud/')
+  const now = new Date()
+  const monthDir = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  const cloudFile = join(ROOT, 'server', 'data', 'users', 'homes', 'u1', 'cloud', 'chat-deepseek', monthDir, 'sess_1.json')
+  assert(cloud.size === 0 && fs.existsSync(cloudFile),
+    '会话按 users/homes/<userId>/cloud/<ns>/<月份>/ 隔离存储，未写入 PF 云端 KV')
 
   const list = await check('/api/cloud/sessions', { token: login.json.token })
   assert(list.status === 200 && list.json.sessions?.some((s) => s.id === 'sess_1'), 'GET 列表组装统一会话数组')
@@ -202,6 +219,33 @@ try {
 
   const devMe = await check('/api/auth/me', { token: poll2.json.token })
   assert(devMe.status === 200, '设备授权凭据可用于后续鉴权')
+
+  // 分享链接：接口存储到 server/data/shares.json，每用户最多 10 个
+  const sample = [{ id: 'sess_share', title: '分享测试', messages: [{ id: 'm1', role: 'user', content: '<script>安全</script>' }] }]
+  const shareIds = []
+  for (let i = 0; i < 10; i += 1) {
+    const created = await check('/api/shares', { method: 'POST', body: { sessions: sample }, token: 'pf-token-valid' })
+    assert(created.status === 201 && created.json.id, `创建第 ${i + 1} 个分享链接`)
+    shareIds.push(created.json.id)
+  }
+  const overflow = await check('/api/shares', { method: 'POST', body: { sessions: sample }, token: 'pf-token-valid' })
+  assert(overflow.status === 400 && /10/.test(overflow.json.error?.message || ''), '超过 10 个活跃分享时拒绝创建')
+
+  const sharesFile = join(ROOT, 'server', 'data', 'shares.json')
+  const stored = JSON.parse(fs.readFileSync(sharesFile, 'utf8'))
+  assert(stored.length === 10 && stored.every((s) => s.userId === 'u1'), '分享链接已持久化到 shares.json 并按用户隔离')
+
+  const page = await fetch(`${APP_BASE}/s/${shareIds[0]}`)
+  const html = await page.text()
+  assert(page.status === 200 && html.includes('&lt;script&gt;') && !html.includes('<script>安全'), '分享页可访问且内容已转义防 XSS')
+
+  const delShare = await check(`/api/shares/${shareIds[0]}`, { method: 'DELETE', token: 'pf-token-valid' })
+  assert(delShare.status === 200, '删除分享链接')
+  const afterDel = await check('/api/shares', { token: 'pf-token-valid' })
+  assert(afterDel.json.shares.length === 9, '删除后剩余 9 个分享')
+
+  const shareNoAuth = await check('/api/shares', { method: 'GET' })
+  assert(shareNoAuth.status === 401, '未登录访问分享接口返回 401')
 
   console.log('\n全部验收通过 ✅\n')
 } finally {
