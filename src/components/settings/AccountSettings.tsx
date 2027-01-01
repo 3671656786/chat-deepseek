@@ -11,7 +11,7 @@ import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import styles from './Settings.module.css'
 
-const formatMB = (bytes: number) => (bytes / 1024 / 1024).toFixed(2)
+const formatMB = (bytes: number) => (bytes / 1024 / 1024).toFixed(4)
 
 export const AccountSettings = () => {
   const t = useTranslate()

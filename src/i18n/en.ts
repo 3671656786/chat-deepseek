@@ -390,4 +390,5 @@ export const en = {
   modelFetchSelected: '{count} / {total} models selected',
   saving: 'Saving…',
   providerSaveFailed: 'Failed to save cloud config. Check your connection and try again.',
+  replyOutline: 'Answer outline',
 } satisfies Record<keyof typeof zh, string>

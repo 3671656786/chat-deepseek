@@ -128,7 +128,7 @@ export const createLocalCloudStore = () => ({
     safeUser(userId)
     const files = listFiles(cloudDir(userId))
     const usedBytes = files.reduce((sum, f) => sum + f.size, 0)
-    const usedMB = Math.round((usedBytes / 1024 / 1024) * 100) / 100
+    const usedMB = Math.round((usedBytes / 1024 / 1024) * 10000) / 10000
     return {
       usedBytes,
       usedMB,

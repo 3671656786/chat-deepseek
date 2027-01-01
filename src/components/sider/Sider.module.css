@@ -377,7 +377,7 @@
 }
 
 /* 平板（768~1023px）：桌面侧栏常驻，适度收窄以给内容区留空间 */
-@media (min-width: 640px) and (max-width: 1023px) {
+@media (min-width: 768px) and (max-width: 1023px) {
   .sider {
     width: 232px;
   }
@@ -452,7 +452,7 @@
   text-overflow: ellipsis;
 }
 
-@media not all and (min-width: 640px) {
+@media not all and (min-width: 768px) {
   .accountBtn {
     height: 44px;
     gap: 10px;
@@ -470,7 +470,7 @@
   }
 }
 
-@media not all and (min-width: 640px) {
+@media not all and (min-width: 768px) {
   .mobile {
     .bottom {
       padding-bottom: calc(14px + env(safe-area-inset-bottom));

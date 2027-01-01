@@ -27,6 +27,7 @@ import { Button } from '../components/base/Button.js'
 import { setDraftText } from '../services/chat/drafts.js'
 import { sendMessage } from '../services/chat/store.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
+import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { closeMobileSider } from '../components/sider/mobileSiderState.js'
 import { MobileSider, Sider } from '../components/sider/Sider.js'
 import {
@@ -96,7 +97,8 @@ const MainApp = () => {
   const t = useTranslate()
   const isMobile = useIsMobile()
   const locale = useSettings((state) => state.locale)
-  // 移动端侧边栏以独立抽屉管理开合状态；桌面端侧边栏常驻显示，不再提供折叠
+  // 移动端侧边栏以独立抽屉管理开合状态
+  const siderCollapsed = useSettings((state) => state.siderCollapsed) && !isMobile
   const ready = useChatStore((state) => state.ready)
   const initError = useChatStore((state) => state.initError)
   const saveError = useChatStore((state) => Object.values(state.sessionSaveErrors).some(Boolean))
@@ -166,7 +168,7 @@ const MainApp = () => {
 
   return (
     <div ref={frameRef} className={styles.frame}>
-      {isMobile ? <MobileSider /> : <Sider />}
+      {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
       <main className={styles.main}>
         {saveError ? (
           <div className={styles.saveError} role="alert">
@@ -182,6 +184,7 @@ const MainApp = () => {
           </div>
         ) : null}
         <div className={styles.content}>
+          {siderCollapsed ? <CollapsedSider /> : null}
           {!ready || (activeId !== null && !session) ? (
             <div className={styles.loadingView}>
               {isMobile ? <MobileHeader /> : null}
@@ -212,7 +215,7 @@ const MainApp = () => {
             <SessionView
               session={session}
               streaming={streaming}
-              siderCollapsed={false}
+              siderCollapsed={siderCollapsed}
             />
           ) : (
             <Welcome />

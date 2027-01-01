@@ -384,7 +384,7 @@ const handleApi = async (req, res, pathname) => {
       sendJson(res, 200, {
         ...sessionUsage,
         usedBytes,
-        usedMB: Math.round((usedBytes / 1024 / 1024) * 100) / 100,
+        usedMB: Math.round((usedBytes / 1024 / 1024) * 10000) / 10000,
         limitMB,
         percent: Math.min(100, Math.round((usedBytes / (limitMB * 1024 * 1024)) * 10000) / 100),
         sessionsBytes: sessionUsage.usedBytes,

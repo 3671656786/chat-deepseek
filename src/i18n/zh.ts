@@ -381,4 +381,5 @@ export const zh = {
   modelFetchSelected: '已选 {count} / {total} 个模型',
   saving: '保存中…',
   providerSaveFailed: '保存云端配置失败，请检查网络后重试',
+  replyOutline: '回答目录',
 } as const

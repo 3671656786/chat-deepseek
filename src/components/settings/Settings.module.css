@@ -348,7 +348,7 @@
   }
 }
 
-@media not all and (min-width: 640px) {
+@media not all and (min-width: 768px) {
   .dialog {
     align-self: flex-end;
     width: 100%;
@@ -489,7 +489,7 @@
   width: 100%;
 }
 
-@media not all and (min-width: 640px) {
+@media not all and (min-width: 768px) {
   .deleteActions > button {
     min-height: 44px;
     height: auto;
@@ -817,7 +817,7 @@
   gap: 6px;
 }
 
-@media not all and (min-width: 640px) {
+@media not all and (min-width: 768px) {
   .modelFieldRow {
     grid-template-columns: 1fr;
   }
@@ -993,7 +993,7 @@
   border-top: 1px solid var(--dsw-alias-border-l2);
 }
 
-@media not all and (min-width: 640px) {
+@media not all and (min-width: 768px) {
   .accountHero {
     padding: 12px;
   }
@@ -1095,7 +1095,7 @@ select.fieldInput {
   color: var(--dsw-alias-state-error-primary);
 }
 
-@media not all and (min-width: 640px) {
+@media not all and (min-width: 768px) {
   .dialog {
     border-radius: 24px 24px 0 0;
   }
@@ -1305,7 +1305,7 @@ select.fieldInput {
   text-align: center;
 }
 
-@media not all and (min-width: 640px) {
+@media not all and (min-width: 768px) {
   .fetchModelsBtn {
     height: 34px;
     padding: 0 14px;

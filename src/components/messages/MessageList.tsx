@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import clsx from 'clsx'
 import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import {
@@ -32,7 +33,11 @@ import styles from './MessageList.module.css'
 
 /** 距底部小于该值时视为在底部，流式内容增长时跟随 */
 const STICKY_THRESHOLD = 40
+/** 回答目录：最多收录的标题数，超过时截断 */
+const OUTLINE_LIMIT = 40
 const EMPTY_VERSIONS: MessageVersions = { ids: [], index: -1 }
+
+type OutlineItem = { key: string; text: string; level: number }
 
 export const MessageList = ({
   session,
@@ -64,6 +69,18 @@ export const MessageList = ({
     setPreviousVersions(versions)
   }
   const lastMessageId = messages.at(-1)?.id
+  // 最后一条助手回答：目录卡片只展示它的 h2/h3 小节
+  let lastAssistantId: string | null = null
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === 'assistant') {
+      lastAssistantId = messages[i].id
+      break
+    }
+  }
+  const [outline, setOutline] = useState<OutlineItem[]>([])
+  const outlineNodesRef = useRef<HTMLElement[]>([])
+  const [activeOutline, setActiveOutline] = useState(-1)
+  const outlineVisible = !isMobile && outline.length >= 2
   const [showJumpToBottom, setShowJumpToBottom] = useState(false)
   const scrollToBottom = useCallback(() => {
     const el = scrollRef.current
@@ -110,6 +127,92 @@ export const MessageList = ({
     observer.observe(footer)
     return () => observer.disconnect()
   }, [isMobile, session.id])
+
+  // 回答目录：从最后一条助手回答的 h2/h3 收集小节，流式期间定时刷新
+  const updateActiveOutline = useCallback(() => {
+    const scroll = scrollRef.current
+    const nodes = outlineNodesRef.current
+    if (!scroll || nodes.length === 0) {
+      setActiveOutline(-1)
+      return
+    }
+    const line = scroll.getBoundingClientRect().top + 120
+    let active = -1
+    for (let i = 0; i < nodes.length; i += 1) {
+      if (nodes[i].getBoundingClientRect().top <= line) {
+        active = i
+      }
+    }
+    setActiveOutline(active)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const collect = () => {
+      if (cancelled) {
+        return
+      }
+      const scroll = scrollRef.current
+      if (!scroll || !lastAssistantId) {
+        outlineNodesRef.current = []
+        setOutline([])
+        setActiveOutline(-1)
+        return
+      }
+      const scope = CSS.escape(lastAssistantId)
+      const nodes = [
+        ...scroll.querySelectorAll<HTMLElement>(
+          `[data-message-id="${scope}"] h2, [data-message-id="${scope}"] h3`
+        ),
+      ].filter((el) => el.offsetParent !== null && el.textContent?.trim())
+      outlineNodesRef.current = nodes
+      setOutline(
+        nodes.slice(0, OUTLINE_LIMIT).map((el, index) => ({
+          key: `${lastAssistantId}:${index}`,
+          text: (el.textContent ?? '').trim().slice(0, 120),
+          level: el.tagName === 'H3' ? 3 : 2,
+        }))
+      )
+      updateActiveOutline()
+    }
+    collect()
+    if (streaming) {
+      const timer = setInterval(collect, 800)
+      return () => {
+        cancelled = true
+        clearInterval(timer)
+      }
+    }
+    // 非流式时等最终渲染完成后再收集一次
+    const frame = requestAnimationFrame(collect)
+    const timer = setTimeout(collect, 300)
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
+  }, [lastAssistantId, streaming, session.id, updateActiveOutline])
+
+  const jumpToOutline = useCallback((index: number) => {
+    const el = outlineNodesRef.current[index]
+    const scroll = scrollRef.current
+    if (!el || !scroll) {
+      return
+    }
+    stickyRef.current = false
+    const top = el.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop - 12
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduceMotion) {
+      scroll.scrollTop = top
+    } else {
+      try {
+        scroll.scrollTo({ top, behavior: 'smooth' })
+      } catch {
+        scroll.scrollTop = top
+      }
+    }
+    scrollTopRef.current = scroll.scrollTop
+  }, [])
 
   // 内容、键盘和输入框高度变化时，继续遵循当前跟随状态。
   useLayoutEffect(() => {
@@ -194,10 +297,11 @@ export const MessageList = ({
       }
       scrollTopRef.current = el.scrollTop
       setShowJumpToBottom(!stickyRef.current)
+      updateActiveOutline()
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => el.removeEventListener('scroll', onScroll)
-  }, [isMobile, scrollToBottom, streaming])
+  }, [isMobile, scrollToBottom, streaming, updateActiveOutline])
 
   const lastIndex = messages.length - 1
   const uploadRetryId = getUploadRetryId(messages, streaming)
@@ -237,10 +341,31 @@ export const MessageList = ({
         </div>
           {footer}
         </div>
+        {outlineVisible ? (
+          <div className={styles.replyOutline} role="navigation" aria-label={t('replyOutline')}>
+            {outline.map((item, index) => (
+              <button
+                key={item.key}
+                type="button"
+                className={
+                  clsx(
+                    styles.outlineItem,
+                    item.level === 3 && styles.outlineItemNested,
+                    index === activeOutline && styles.outlineItemActive
+                  )
+                }
+                title={item.text}
+                onClick={() => jumpToOutline(index)}
+              >
+                <span className={styles.outlineText}>{item.text}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         {showJumpToBottom ? (
           <button
             type="button"
-            className={styles.jumpToBottom}
+            className={clsx(styles.jumpToBottom, outlineVisible && styles.jumpWithOutline)}
             style={footerHeight > 0 ? { bottom: footerHeight + 12 } : undefined}
             aria-label={t('scrollToBottom')}
             title={t('scrollToBottom')}

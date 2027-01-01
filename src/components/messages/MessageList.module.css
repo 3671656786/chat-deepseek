@@ -12,7 +12,7 @@
   display: contents;
 }
 
-@media not all and (min-width: 640px) {
+@media not all and (min-width: 768px) {
   .container {
     overflow: hidden;
     scrollbar-gutter: auto;
@@ -104,7 +104,7 @@
 }
 
 /* 平板 / 较窄桌面：按钮稍大，避免贴边 */
-@media (min-width: 640px) and (max-width: 1023px) {
+@media (min-width: 768px) and (max-width: 1023px) {
   .jumpToBottom {
     right: max(16px, calc((100% - var(--message-list-max-width)) / 2 + 48px));
     width: 38px;
@@ -113,7 +113,7 @@
 }
 
 /* 手机：44px 触控区，位置由输入区实际高度动态计算（行内 bottom 覆盖） */
-@media not all and (min-width: 640px) {
+@media not all and (min-width: 768px) {
   .jumpToBottom {
     right: 16px;
     bottom: 180px;
@@ -125,6 +125,111 @@
 @media (prefers-reduced-motion: reduce) {
   .jumpToBottom {
     animation: none;
+    transition: none;
+  }
+}
+
+/* ---- 右下角回答目录卡片（仿官方） ---- */
+.replyOutline {
+  position: absolute;
+  right: 16px;
+  bottom: 190px;
+  z-index: 29;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 240px;
+  max-height: 220px;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow:
+    0 1px 2px rgba(15, 17, 21, 0.05),
+    0 10px 32px rgba(15, 17, 21, 0.16);
+  backdrop-filter: blur(10px);
+  animation: outlineIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-color) transparent;
+}
+
+@keyframes outlineIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.outlineItem {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.outlineItem:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.outlineItem:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--dsw-alias-button-primary-fill);
+}
+
+.outlineItemActive {
+  background: var(--dsw-alias-button-ghost-active-fill);
+  color: var(--dsw-alias-brand-text);
+  font-weight: 500;
+}
+
+.outlineItemNested {
+  padding-left: 20px;
+}
+
+.outlineText {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 目录卡片出现时，回到底部按钮让位到卡片左侧 */
+.jumpWithOutline {
+  right: 264px;
+}
+
+@media not all and (min-width: 768px) {
+  .replyOutline {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .replyOutline {
+    animation: none;
+  }
+
+  .outlineItem {
     transition: none;
   }
 }

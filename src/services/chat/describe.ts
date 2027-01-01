@@ -31,15 +31,19 @@ export const describeReply = (reply: AssistantMessage): Notice | null => {
     if (kind === 'network') {
       return { text: translate('commonNetworkErrorToast') }
     }
+    // 优先展示上游返回的原始错误（用户要求看到提供商的具体返回），为空时回退到通用文案。
+    const upstream = reply.error.message?.trim()
+    const withUpstream = (key: 'replyInvalidApiKey' | 'replyInsufficientBalance' | 'replyRateLimited' | 'completionServerBusyToast') =>
+      upstream ? `${translate(key)}（${upstream}）` : translate(key)
     switch (classifyStatus(status)) {
       case 'unauthorized':
-        return { text: translate('replyInvalidApiKey'), action: 'apiKey' }
+        return { text: withUpstream('replyInvalidApiKey'), action: 'apiKey' }
       case 'insufficientBalance':
-        return { text: translate('replyInsufficientBalance'), action: 'topUp' }
+        return { text: withUpstream('replyInsufficientBalance'), action: 'topUp' }
       case 'rateLimited':
-        return { text: translate('replyRateLimited') }
+        return { text: upstream || translate('replyRateLimited') }
       case 'serverBusy':
-        return { text: translate('completionServerBusyToast') }
+        return { text: upstream || translate('completionServerBusyToast') }
       default:
         return message ? { text: message } : null
     }
