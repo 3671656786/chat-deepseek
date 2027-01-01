@@ -35,6 +35,7 @@ import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { ProviderSettings } from './ProviderSettings.js'
+import { ModelsSettings } from './ModelsSettings.js'
 import { AccountSettings } from './AccountSettings.js'
 import { DeployCommands } from './DeployCommands.js'
 import { SafetySetting } from './SafetySetting.js'
@@ -62,6 +63,11 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
     value: 'provider',
     label: 'settingDialogAsideProviderOptionLabel',
     icon: <IconSettingsOutline16 />,
+  },
+  {
+    value: 'models',
+    label: 'settingDialogAsideModelsOptionLabel',
+    icon: <IconDataOutline16 />,
   },
   {
     value: 'account',
@@ -121,6 +127,8 @@ const SettingsContent = ({
         <div role="tabpanel" className={styles.content}>
           {section === 'provider' ? (
             <ProviderSettings />
+          ) : section === 'models' ? (
+            <ModelsSettings />
           ) : section === 'account' ? (
             <AccountSettings />
           ) : section === 'deploy' ? (

@@ -5,6 +5,8 @@ import type { Session } from '../../services/chat/types.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
 import { MessageList } from '../messages/MessageList.js'
 import { MessageShareButton } from '../messages/MessageShareButton.js'
+import { ModelQuickBar } from '../chatInput/ModelQuickBar.js'
+import { SessionStatsBar } from '../chatInput/SessionStatsBar.js'
 import { MobileHeader } from './MobileHeader.js'
 import styles from './SessionView.module.css'
 
@@ -40,7 +42,9 @@ export const SessionView = ({
         streaming={streaming}
         footer={
           <div className={styles.inputContainer}>
+            <ModelQuickBar />
             <ChatInput sessionId={session.id} />
+            <SessionStatsBar session={session} />
             <div className={styles.caveat}>{t('contentCaveat')}</div>
           </div>
         }

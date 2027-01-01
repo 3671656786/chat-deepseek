@@ -190,8 +190,8 @@ try {
 
   const usage = await check('/api/cloud/usage', { token: login.json.token })
   assert(
-    usage.status === 200 && usage.json.limitMB === 100 && usage.json.usedBytes > 0 && usage.json.count === 1,
-    'GET /api/cloud/usage 返回已用容量(MB)与 100MB 上限'
+    usage.status === 200 && usage.json.limitMB === 10 && usage.json.usedBytes > 0 && usage.json.count === 1,
+    'GET /api/cloud/usage 返回已用容量(MB)与 10MB 上限'
   )
 
   // 模拟进程重启 / 换浏览器：内存 userId→token 映射丢失，仅靠 verifyToken 重建

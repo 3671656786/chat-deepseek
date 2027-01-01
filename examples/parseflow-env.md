@@ -46,7 +46,7 @@ curl http://localhost:3000/api/health
 - **切换为 ParseFlow 模式后不再支持本地注册**：`/api/auth/register` 返回 `403`，前端隐藏「注册」按钮；用户需先在 ParseFlow 注册并绑定外部应用，再回到本站登录
 - 账号密码登录：直接转发 ParseFlow `/api/auth/login`
 - 免密设备授权登录：点「设备授权登录」→ 显示 `user_code` 与授权页链接 → 用户在 ParseFlow 用户中心「外部登录授权」输入确认 → 自动完成登录
-- 登录后点「云端保存」验证连通性；会话以 `schemaVersion: 1` 统一格式保存在**本站** `server/data/cloud/<userId>/`，上限 100MB/号，不再受 PF 5MB 配额限制
+- 登录后点「云端保存」验证连通性；会话以 `schemaVersion: 1` 统一格式保存在**本站** `server/data/cloud/<userId>/`，上限 10MB/号，不再受 PF 5MB 配额限制
 - 侧边栏点「选择对话」→ 勾选 → 「创建分享链接」；分享记录存 `server/data/shares.json`，每用户最多 10 个活跃分享，7 天过期
 
 ## 4. 接口联调示例

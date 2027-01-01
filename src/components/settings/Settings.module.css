@@ -695,3 +695,134 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.modelCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--dsw-alias-border-default);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.modelCardInfo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.modelCardName {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.modelCardDot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+.modelCardCount {
+  flex-shrink: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.modelCardActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.modelAddBox {
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid var(--dsw-alias-border-default);
+  border-radius: 14px;
+  background: var(--dsw-alias-bg-layer-3);
+}
+
+.modelTabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.modelTab {
+  padding: 6px 12px;
+  border: 1px solid var(--dsw-alias-border-default);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.modelTabActive {
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.modelForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modelField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.modelFieldRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.modelTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.modelTag {
+  padding: 3px 8px;
+  border: 1px solid var(--dsw-alias-border-default);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.modelAddRow {
+  display: flex;
+  gap: 6px;
+}
+
+@media not all and (min-width: 768px) {
+  .modelFieldRow {
+    grid-template-columns: 1fr;
+  }
+
+  .modelCard {
+    flex-wrap: wrap;
+  }
+}

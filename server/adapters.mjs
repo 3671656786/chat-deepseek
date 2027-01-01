@@ -34,6 +34,7 @@ export const anthropicToOpenAI = (body, defaultModel) => {
     stream: true,
     ...(typeof body.max_tokens === 'number' ? { max_tokens: body.max_tokens } : {}),
     ...(typeof body.temperature === 'number' ? { temperature: body.temperature } : {}),
+    ...(body.reasoning_effort ? { reasoning_effort: body.reasoning_effort } : {}),
   }
 }
 

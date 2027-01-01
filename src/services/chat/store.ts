@@ -14,6 +14,7 @@ import {
 import { useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
+import { removeCloudSession, uploadCloudSession } from './cloudSync.js'
 import {
   clearAllDrafts,
   clearDraft,
@@ -212,6 +213,7 @@ const persist = (sessionId: string) => {
             ),
           }))
           trimSessionCache()
+          void uploadCloudSession(session)
         }
       })
       .catch((error: unknown) => {
@@ -508,6 +510,7 @@ const removeSessionData = async (id: string): Promise<boolean> => {
       return false
     }
     await db.deleteSession(id)
+    void removeCloudSession(id)
     if (epoch !== historyEpoch) {
       return true
     }
@@ -1027,7 +1030,18 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             model: initial.model ?? MODEL,
             system: SYSTEM_PROMPT,
             messages,
-            thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
+            thinking: initial.thinking
+              ? {
+                  type: 'enabled',
+                  budget_tokens:
+                    useSettings.getState().reasoningEffort === 'max'
+                      ? 8192
+                      : useSettings.getState().reasoningEffort === 'high'
+                        ? 4096
+                        : 1024,
+                }
+              : { type: 'disabled' },
+            reasoning_effort: useSettings.getState().reasoningEffort,
             ...(useSettings.getState().safetyCheck ? { safety_check: SAFETY_CHECK } : {}),
             tools: serverTools(initial.search ?? false),
             ...(titleRequests.has(controller) ? { title: { enabled: true } } : {}),

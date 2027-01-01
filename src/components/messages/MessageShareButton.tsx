@@ -59,9 +59,9 @@ export const MessageShareButton = ({
     <>
       <IconButton
         icon={<IconShareOutline16 />}
-        tooltip={t('messageShare')}
+        tooltip={t(token ? 'messageShare' : 'accountLoginRequired')}
         tooltipPlacement="bottom"
-        disabled={pending}
+        disabled={!token || pending}
         onClick={() => void handleShare()}
       />
       {link ? (

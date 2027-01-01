@@ -20,8 +20,15 @@ const FILES_BETA = 'files-api-2025-04-14'
 
 /** 将当前模型接入配置传给后端网关，由其完成协议适配与转发；overrideKey 用于校验尚未保存的新 Key */
 const gatewayHeaders = (overrideKey?: string): Record<string, string> => {
-  const { provider, apiKey, accountToken } = useSettings.getState()
-  const config = { ...provider, apiKey: overrideKey ?? apiKey }
+  const { providers, activeProviderId, activeModel, apiKey, accountToken } = useSettings.getState()
+  const current = providers.find((p) => p.id === activeProviderId) || providers[0]
+  const config = {
+    template: current?.template || 'deepseek',
+    protocol: current?.protocol || 'anthropic',
+    baseUrl: current?.baseUrl || 'https://api.deepseek.com',
+    model: activeModel || current?.models[0] || 'deepseek-flash',
+    apiKey: overrideKey ?? current?.apiKey ?? apiKey,
+  }
   return {
     'X-Provider-Config': btoa(unescape(encodeURIComponent(JSON.stringify(config)))).replace(
       /\+/g,

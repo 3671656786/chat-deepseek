@@ -90,8 +90,8 @@ const resolveProvider = (req) => {
     ...base,
     protocol: base.protocol || tpl?.protocol || 'anthropic',
     baseUrl: (base.baseUrl || tpl?.baseUrl || 'https://api.deepseek.com').replace(/\/+$/, ''),
-    messagesPath: tpl?.messagesPath || (base.protocol === 'openai' ? '/chat/completions' : '/anthropic/v1/messages'),
-    modelsPath: tpl?.modelsPath || '/models',
+    messagesPath: base.messagesPath || tpl?.messagesPath || (base.protocol === 'openai' ? '/chat/completions' : '/anthropic/v1/messages'),
+    modelsPath: base.modelsPath || tpl?.modelsPath || '/models',
   }
 }
 
@@ -287,7 +287,7 @@ const handleApi = async (req, res, pathname) => {
     if (pathname.startsWith('/api/cloud/')) {
       const store = getCloudStore()
       if (!store) throw cloudNotConfigured()
-      // 云端已用容量：上限 100MB/号
+      // 云端已用容量：上限 10MB/号
       if (pathname === '/api/cloud/usage' && req.method === 'GET') {
         if (typeof store.usage !== 'function') {
           sendJson(res, 501, { error: { message: '当前云存储未实现容量统计' } })

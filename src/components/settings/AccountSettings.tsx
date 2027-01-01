@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
   fetchAuthConfig,
-  fetchCloudSessions,
   fetchCloudUsage,
   loginAccount,
   logoutAccount,
@@ -15,6 +14,8 @@ import {
   type DeviceStart,
 } from '../../services/account.js'
 import { setCloudSync, useSettings } from '../../services/settings.js'
+import { syncCloudSessions } from '../../services/chat/cloudSync.js'
+import { useChatStore } from '../../services/chat/store.js'
 import { ShareManage } from './ShareManage.js'
 import { Button } from '../base/Button.js'
 import { showToast } from '../base/toastState.js'
@@ -30,6 +31,7 @@ export const AccountSettings = () => {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const [syncingCloud, setSyncingCloud] = useState(false)
   const [error, setError] = useState('')
   const [device, setDevice] = useState<DeviceStart | null>(null)
   const [deviceError, setDeviceError] = useState('')
@@ -143,14 +145,18 @@ export const AccountSettings = () => {
       showToast({ key: 'cloudSyncNotReady' })
       return
     }
+    setSyncingCloud(true)
     try {
-      await fetchCloudSessions(token)
+      await syncCloudSessions(useChatStore.getState().sessions)
       setCloudSync(true)
+      showToast({ key: 'cloudSyncEnabled' })
     } catch (err) {
       showToast({
         key: 'cloudSyncFailed',
         params: { message: err instanceof Error ? err.message : String(err) },
       })
+    } finally {
+      setSyncingCloud(false)
     }
   }
 
@@ -279,10 +285,10 @@ export const AccountSettings = () => {
         <Button
           variant="outlined"
           size="m"
-          disabled={cloudSync}
+          disabled={cloudSync || syncingCloud}
           onClick={() => void toggleCloudSync()}
         >
-          {t('cloudSync')}
+          {t(syncingCloud ? 'cloudSyncSyncing' : cloudSync ? 'cloudSyncEnabledShort' : 'cloudSync')}
         </Button>
       </div>
       <ShareManage token={token || ''} />

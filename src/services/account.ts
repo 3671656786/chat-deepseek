@@ -27,10 +27,12 @@ export const handleUnauthorized = (path: string, status: number, message?: strin
 const jsonRequest = async (
   path: string,
   body?: unknown,
-  token?: string | null
+  token?: string | null,
+  method?: string
 ): Promise<JsonRecord> => {
+  const httpMethod = method || (body ? 'POST' : 'GET')
   const response = await fetch(path, {
-    method: body ? 'POST' : 'GET',
+    method: httpMethod,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -80,6 +82,12 @@ export const logoutAccount = () => setAccount(null, null)
 export const fetchCloudSessions = async (token: string) =>
   jsonRequest('/api/cloud/sessions', undefined, token)
 
+export const saveCloudSession = async (token: string, id: string, session: unknown) =>
+  jsonRequest(`/api/cloud/sessions/${encodeURIComponent(id)}`, session, token, 'PUT')
+
+export const deleteCloudSession = async (token: string, id: string) =>
+  jsonRequest(`/api/cloud/sessions/${encodeURIComponent(id)}`, undefined, token, 'DELETE')
+
 export type CloudUsage = {
   usedBytes: number
   usedMB: number
@@ -93,7 +101,7 @@ export const fetchCloudUsage = async (token: string): Promise<CloudUsage> => {
   return {
     usedBytes: num(data.usedBytes),
     usedMB: num(data.usedMB),
-    limitMB: num(data.limitMB, 100),
+    limitMB: num(data.limitMB, 10),
     percent: num(data.percent),
     count: num(data.count),
   }

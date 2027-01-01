@@ -91,7 +91,11 @@ export const getPublicShare = (id) => {
 /** 分享页交给前端 SPA 渲染，以复用官方 Markdown / 样式与多端适配 */
 export const renderSharePage = () => {
   try {
-    return readFileSync(join(DIST_DIR, 'index.html'), 'utf8')
+    // index.html 使用相对路径引用 static/，在 /share/<id> 下需注入 base 避免解析为 /share/static/...
+    return readFileSync(join(DIST_DIR, 'index.html'), 'utf8').replace(
+      '<head>',
+      '<head><base href="/">'
+    )
   } catch {
     return '<!doctype html><meta charset="utf-8"><title>Chat-DeepSeek</title><body>请先在服务端运行 deploy 构建前端产物</body>'
   }

@@ -1,11 +1,26 @@
 import assert from 'node:assert/strict'
-import { rmSync, existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync, rmdirSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 process.env.DATA_DIR = join(ROOT, 'server', 'data', 'cloud-test-tmp')
-rmSync(process.env.DATA_DIR, { recursive: true, force: true })
+
+const clean = (dir) => {
+  if (!existsSync(dir)) {
+    return
+  }
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const target = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      clean(target)
+    } else {
+      unlinkSync(target)
+    }
+  }
+  rmdirSync(dir)
+}
+clean(process.env.DATA_DIR)
 
 const { createLocalCloudStore } = await import('../server/local-cloud-store.mjs')
 const store = createLocalCloudStore()
@@ -80,5 +95,5 @@ try {
 
   console.log('\n云存储边界测试全部通过 ✅\n')
 } finally {
-  rmSync(process.env.DATA_DIR, { recursive: true, force: true })
+  clean(process.env.DATA_DIR)
 }

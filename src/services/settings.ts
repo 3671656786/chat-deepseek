@@ -15,6 +15,21 @@ export type ProviderConfig = {
   model: string
 }
 
+/** 推理等级（仿官方 Low / High / Max） */
+export type ReasoningEffort = 'low' | 'high' | 'max'
+
+/** 模型提供商配置：一个提供商可包含多个模型 */
+export type ModelProvider = {
+  id: string
+  name: string
+  template: string
+  protocol: 'anthropic' | 'openai'
+  baseUrl: string
+  apiKey: string
+  models: string[]
+  builtin?: boolean
+}
+
 /** 云端账号信息 */
 export type AccountUser = { id: string; username: string }
 
@@ -22,6 +37,10 @@ export type AccountUser = { id: string; username: string }
 type Settings = {
   apiKey: string | null
   provider: ProviderConfig
+  providers: ModelProvider[]
+  activeProviderId: string
+  activeModel: string
+  reasoningEffort: ReasoningEffort
   accountToken: string | null
   accountUser: AccountUser | null
   cloudSync: boolean
@@ -45,6 +64,10 @@ const DEFAULT_PROVIDER: ProviderConfig = {
 const KEYS = {
   apiKey: 'chat-demo:api-key',
   provider: 'chat-demo:provider',
+  providers: 'chat-demo:providers',
+  activeProviderId: 'chat-demo:active-provider',
+  activeModel: 'chat-demo:active-model',
+  reasoningEffort: 'chat-demo:reasoning-effort',
   accountToken: 'chat-demo:account-token',
   accountUser: 'chat-demo:account-user',
   cloudSync: 'chat-demo:cloud-sync',
@@ -124,9 +147,43 @@ const initialThemePreference = (): ThemePreference => {
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
-export const useSettings = create<Settings>(() => ({
+/** 兼容旧配置：首次使用从 provider + apiKey 迁移到多提供商模型库 */
+const initialProviders = (): ModelProvider[] => {
+  const saved = readJson<ModelProvider[] | null>(KEYS.providers, null)
+  if (Array.isArray(saved) && saved.length > 0) {
+    return saved
+  }
+  const provider = { ...DEFAULT_PROVIDER, ...readJson<Partial<ProviderConfig>>(KEYS.provider, {}) }
+  const models = Array.from(new Set([provider.model, 'deepseek-flash', 'deepseek-chat', 'deepseek-reasoner'].filter(Boolean)))
+  return [{
+    id: 'deepseek',
+    name: 'DeepSeek API',
+    template: provider.template,
+    protocol: provider.protocol,
+    baseUrl: provider.baseUrl,
+    apiKey: read(KEYS.apiKey) || '',
+    models,
+    builtin: true,
+  }]
+}
+
+const activeProvider = (providers: ModelProvider[], id: string | null) =>
+  providers.find((p) => p.id === id) || providers[0]
+
+export const useSettings = create<Settings>(() => {
+  const provider = { ...DEFAULT_PROVIDER, ...readJson<Partial<ProviderConfig>>(KEYS.provider, {}) }
+  const providers = initialProviders()
+  const current = activeProvider(providers, read(KEYS.activeProviderId))
+  const savedEffort = read(KEYS.reasoningEffort)
+  const reasoningEffort: ReasoningEffort =
+    savedEffort === 'low' || savedEffort === 'max' ? savedEffort : 'high'
+  return {
   apiKey: read(KEYS.apiKey),
-  provider: { ...DEFAULT_PROVIDER, ...readJson<Partial<ProviderConfig>>(KEYS.provider, {}) },
+  provider,
+  providers,
+  activeProviderId: current.id,
+  activeModel: read(KEYS.activeModel) || current.models[0] || provider.model,
+  reasoningEffort,
   accountToken: read(KEYS.accountToken),
   accountUser: readJson<AccountUser | null>(KEYS.accountUser, null),
   cloudSync: read(KEYS.cloudSync) === 'true',
@@ -138,7 +195,49 @@ export const useSettings = create<Settings>(() => ({
   search: read(KEYS.search) === 'true',
   safetyCheck: read(KEYS.safetyCheck) !== 'false',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
-}))
+  }
+})
+
+/** 同步旧字段，保证未迁移的调用方（API Key 校验等）与当前选中提供商一致 */
+const syncActiveProvider = (providers: ModelProvider[], activeProviderId: string, activeModel: string) => {
+  const current = activeProvider(providers, activeProviderId)
+  const nextProvider: ProviderConfig = {
+    template: current.template,
+    protocol: current.protocol,
+    baseUrl: current.baseUrl,
+    model: activeModel || current.models[0] || DEFAULT_PROVIDER.model,
+  }
+  write(KEYS.provider, JSON.stringify(nextProvider))
+  useSettings.setState({ providers, activeProviderId, activeModel: nextProvider.model, provider: nextProvider, apiKey: current.apiKey || null })
+  write(KEYS.apiKey, current.apiKey || null)
+}
+
+export const setProviders = (providers: ModelProvider[], activeProviderId?: string, activeModel?: string) => {
+  write(KEYS.providers, JSON.stringify(providers))
+  const id = activeProviderId || useSettings.getState().activeProviderId
+  const cur = activeProvider(providers, id)
+  const model = activeModel || (cur.id === useSettings.getState().activeProviderId
+    ? useSettings.getState().activeModel
+    : cur.models[0] || DEFAULT_PROVIDER.model)
+  write(KEYS.activeProviderId, cur.id)
+  write(KEYS.activeModel, model)
+  syncActiveProvider(providers, cur.id, model)
+}
+
+export const setActiveModel = (providerId: string, model: string) => {
+  write(KEYS.activeProviderId, providerId)
+  write(KEYS.activeModel, model)
+  const { providers } = useSettings.getState()
+  syncActiveProvider(providers, providerId, model)
+}
+
+export const setReasoningEffort = (reasoningEffort: ReasoningEffort) => {
+  write(KEYS.reasoningEffort, reasoningEffort)
+  useSettings.setState({ reasoningEffort })
+  if (reasoningEffort !== 'low' && !useSettings.getState().thinking) {
+    setThinking(true)
+  }
+}
 
 export const setLocale = (locale: Locale) => {
   write(KEYS.locale, locale)
@@ -163,6 +262,14 @@ export const setTtsVoice = (ttsVoice: TtsVoice) => {
 
 export const setApiKey = (apiKey: string | null) => {
   write(KEYS.apiKey, apiKey)
+  const { providers, activeProviderId } = useSettings.getState()
+  const current = activeProvider(providers, activeProviderId)
+  if (current.id === 'deepseek' || !current.apiKey) {
+    const next = providers.map((p) => (p.id === current.id ? { ...p, apiKey: apiKey || '' } : p))
+    write(KEYS.providers, JSON.stringify(next))
+    useSettings.setState({ apiKey, providers: next })
+    return
+  }
   useSettings.setState({ apiKey })
 }
 
