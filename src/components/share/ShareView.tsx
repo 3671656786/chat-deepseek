@@ -16,8 +16,12 @@ const formatSize = (bytes: number) =>
 
 const MessageBody = ({ message }: { message: SharedMessage }) => {
   const t = useTranslate()
-  const text = message.content || ''
   const blocks = Array.isArray(message.blocks) ? message.blocks : []
+  const fromBlocks = blocks
+    .filter((b) => b.type === 'text' && typeof b.text === 'string')
+    .map((b) => b.text || '')
+    .join('\n')
+  const text = fromBlocks || message.content || ''
   const thinking = blocks
     .filter((b) => b.type === 'thinking' && b.thinking)
     .map((b) => b.thinking || '')

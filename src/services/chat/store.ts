@@ -227,6 +227,15 @@ const persist = (sessionId: string) => {
   }
 }
 
+/** 云端合并后刷新本地会话列表 */
+export const refreshSessions = async () => {
+  if (!get().ready) {
+    return
+  }
+  const summaries = await db.loadSessionSummaries()
+  set({ sessions: sortSessions(summaries) })
+}
+
 export const retrySaveSessions = () => {
   if (!get().importingHistory) {
     unsavedSessions.forEach(persist)
@@ -327,7 +336,7 @@ export const initChat = (): Promise<void> => {
 }
 
 /** 同一会话合并并发读取；切换只改变 activeId，旧请求不会把界面切回去。 */
-const ensureSessionLoaded = (id: string): Promise<void> => {
+export const ensureSessionLoaded = (id: string): Promise<void> => {
   if (getSession(id)) {
     return Promise.resolve()
   }

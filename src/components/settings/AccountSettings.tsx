@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
   fetchAuthConfig,
@@ -15,6 +15,7 @@ import {
 } from '../../services/account.js'
 import { setCloudSync, useSettings } from '../../services/settings.js'
 import { syncCloudSessions } from '../../services/chat/cloudSync.js'
+import { pullAndApplyCloudSessions } from '../../services/chat/cloudSyncScheduler.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { ShareManage } from './ShareManage.js'
 import { Button } from '../base/Button.js'
@@ -36,25 +37,44 @@ export const AccountSettings = () => {
   const [device, setDevice] = useState<DeviceStart | null>(null)
   const [deviceError, setDeviceError] = useState('')
   const [usage, setUsage] = useState<CloudUsage | null>(null)
+  const syncedTokenRef = useRef<string | null>(null)
 
   useEffect(() => {
     void fetchAuthConfig().then(setConfig).catch(() => setConfig(null))
   }, [])
 
-  useEffect(() => {
-    if (!token || config?.parseflowEnabled !== true) {
+  const refreshUsage = useCallback(async (auth?: string | null) => {
+    const current = auth ?? useSettings.getState().accountToken
+    if (!current) {
+      setUsage(null)
       return
     }
-    let cancelled = false
-    void fetchCloudUsage(token)
-      .then((value) => {
-        if (!cancelled) {
-          setUsage(value)
-        }
-      })
+    try {
+      setUsage(await fetchCloudUsage(current))
+    } catch {
+      // 忽略容量查询失败
+    }
+  }, [])
+
+  useEffect(() => {
+    if (token && config?.parseflowEnabled === true) {
+      void refreshUsage(token)
+    } else {
+      setUsage(null)
+    }
+  }, [token, config?.parseflowEnabled, refreshUsage])
+
+  // 已开启云端保存的账号登录/升级后自动补传历史会话，并拉取其他设备的新会话
+  useEffect(() => {
+    if (!token || !cloudSync || config?.parseflowEnabled !== true || syncedTokenRef.current === token) {
+      return
+    }
+    syncedTokenRef.current = token
+    void syncCloudSessions(token, useChatStore.getState().sessions)
+      .then(() => refreshUsage(token))
+      .then(() => pullAndApplyCloudSessions(token))
       .catch(() => {})
-    return () => { cancelled = true }
-  }, [token, config?.parseflowEnabled])
+  }, [token, cloudSync, config?.parseflowEnabled, refreshUsage])
 
   useEffect(() => {
     if (!device) {
@@ -147,8 +167,11 @@ export const AccountSettings = () => {
     }
     setSyncingCloud(true)
     try {
-      await syncCloudSessions(useChatStore.getState().sessions)
+      await syncCloudSessions(token, useChatStore.getState().sessions)
       setCloudSync(true)
+      syncedTokenRef.current = token
+      await refreshUsage(token)
+      void pullAndApplyCloudSessions(token)
       showToast({ key: 'cloudSyncEnabled' })
     } catch (err) {
       showToast({
@@ -282,14 +305,26 @@ export const AccountSettings = () => {
             {isPf ? t('cloudSyncPfDescription') : t('cloudSyncDescription')}
           </div>
         </div>
-        <Button
-          variant="outlined"
-          size="m"
-          disabled={cloudSync || syncingCloud}
-          onClick={() => void toggleCloudSync()}
-        >
-          {t(syncingCloud ? 'cloudSyncSyncing' : cloudSync ? 'cloudSyncEnabledShort' : 'cloudSync')}
-        </Button>
+        <div className={styles.panelActions}>
+          {cloudSync ? (
+            <Button
+              variant="outlined"
+              size="s"
+              disabled={syncingCloud}
+              onClick={() => void toggleCloudSync()}
+            >
+              {t(syncingCloud ? 'cloudSyncSyncing' : 'cloudSyncSyncNow')}
+            </Button>
+          ) : null}
+          <Button
+            variant="outlined"
+            size="m"
+            disabled={cloudSync || syncingCloud}
+            onClick={() => void toggleCloudSync()}
+          >
+            {t(syncingCloud ? 'cloudSyncSyncing' : cloudSync ? 'cloudSyncEnabledShort' : 'cloudSync')}
+          </Button>
+        </div>
       </div>
       <ShareManage token={token || ''} />
       <div className={styles.panelActions}>

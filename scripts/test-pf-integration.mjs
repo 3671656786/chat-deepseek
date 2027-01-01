@@ -221,7 +221,7 @@ try {
   assert(devMe.status === 200, '设备授权凭据可用于后续鉴权')
 
   // 分享链接：接口存储到 server/data/shares.json，每用户最多 10 个
-  const sample = [{ id: 'sess_share', title: '分享测试', messages: [{ id: 'm1', role: 'user', content: '<script>安全</script>' }] }]
+  const sample = [{ id: 'sess_share', title: '分享测试', messages: [{ id: 'm1', role: 'user', content: '<script>安全</script>' }, { id: 'm2', role: 'assistant', blocks: [{ type: 'text', text: '**Markdown 正文**' }] }] }]
   const shareIds = []
   for (let i = 0; i < 10; i += 1) {
     const created = await check('/api/shares', { method: 'POST', body: { sessions: sample }, token: 'pf-token-valid' })
@@ -243,6 +243,8 @@ try {
   const pubJson = await pub.json()
   assert(pub.status === 200 && pubJson.share?.sessions?.[0]?.messages?.[0]?.content === '<script>安全</script>',
     '公开分享接口返回原始会话数据，由前端安全渲染（不拼 HTML）')
+  assert(pubJson.share?.sessions?.[0]?.messages?.[1]?.content === '**Markdown 正文**',
+    '助手 blocks 正文规范化为 content，分享页可按 Markdown 渲染')
 
   const delShare = await check(`/api/shares/${shareIds[0]}`, { method: 'DELETE', token: 'pf-token-valid' })
   assert(delShare.status === 200, '取消分享链接')

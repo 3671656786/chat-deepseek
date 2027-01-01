@@ -25,6 +25,24 @@ const prune = (items) => {
 
 export const listShares = (userId) => prune(load()).filter((s) => s.userId === userId)
 
+/** 助手正文存于 blocks，规范化出 content 供只读分享页按 Markdown 渲染 */
+const normalizeMessage = (m) => {
+  const blocks = Array.isArray(m?.blocks) ? m.blocks : []
+  const fromBlocks = blocks
+    .filter((b) => b?.type === 'text' && typeof b.text === 'string')
+    .map((b) => b.text)
+    .join('\n')
+  return {
+    id: m?.id || '',
+    role: m?.role === 'user' ? 'user' : 'assistant',
+    content: typeof m?.content === 'string' && m.content ? m.content : fromBlocks,
+    createdAt: m?.createdAt || 0,
+    ...(blocks.length > 0 ? { blocks } : {}),
+    ...(Array.isArray(m?.files) ? { files: m.files } : {}),
+    ...(m?.usage ? { usage: m.usage } : {}),
+  }
+}
+
 export const createShare = (userId, sessions, username = '') => {
   const current = prune(load())
   const mine = current.filter((s) => s.userId === userId)
@@ -50,7 +68,7 @@ export const createShare = (userId, sessions, username = '') => {
       title: s.title || '新对话',
       createdAt: s.createdAt || now,
       updatedAt: s.updatedAt || now,
-      messages: Array.isArray(s.messages) ? s.messages : [],
+      messages: Array.isArray(s.messages) ? s.messages.map(normalizeMessage) : [],
     })),
   }
   current.push(share)

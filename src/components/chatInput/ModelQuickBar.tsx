@@ -26,11 +26,10 @@ export const ModelQuickBar = () => {
 
   const entries = useMemo(() => {
     const keyword = query.trim().toLowerCase()
-    return providers.flatMap((p) =>
-      p.models
-        .filter((m) => !keyword || m.toLowerCase().includes(keyword) || p.name.toLowerCase().includes(keyword))
-        .map((model) => ({ provider: p, model }))
-    )
+    return providers.flatMap((p) => {
+      const matched = p.models.filter((m) => !keyword || m.toLowerCase().includes(keyword) || p.name.toLowerCase().includes(keyword))
+      return matched.map((model, index) => ({ provider: p, model, firstInGroup: index === 0 }))
+    })
   }, [providers, query])
 
   useEffect(() => {
@@ -95,7 +94,7 @@ export const ModelQuickBar = () => {
                       <input
                         className={styles.searchInput}
                         value={query}
-                        placeholder={t('conversationSearchPlaceholder')}
+                        placeholder={t('searchModelPlaceholder')}
                         onChange={(e) => setQuery(e.target.value)}
                         autoFocus
                       />
@@ -104,7 +103,7 @@ export const ModelQuickBar = () => {
                       {entries.length === 0 ? (
                         <div className={styles.empty}>{t('conversationSearchEmpty')}</div>
                       ) : (
-                        entries.map(({ provider, model }) => {
+                        entries.map(({ provider, model, firstInGroup }) => {
                           const selected = provider.id === activeProviderId && model === activeModel
                           return (
                             <button
@@ -116,7 +115,7 @@ export const ModelQuickBar = () => {
                                 setMenu(null)
                               }}
                             >
-                              <span className={styles.groupLabel}>{provider.name}</span>
+                              {firstInGroup ? <span className={styles.groupLabel}>{provider.name}</span> : null}
                               <span className={styles.rowModel}>{model}</span>
                               {selected ? <span className={styles.check}>✓</span> : null}
                             </button>

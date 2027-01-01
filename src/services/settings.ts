@@ -154,7 +154,7 @@ const initialProviders = (): ModelProvider[] => {
     return saved
   }
   const provider = { ...DEFAULT_PROVIDER, ...readJson<Partial<ProviderConfig>>(KEYS.provider, {}) }
-  const models = Array.from(new Set([provider.model, 'deepseek-flash', 'deepseek-chat', 'deepseek-reasoner'].filter(Boolean)))
+  const models = Array.from(new Set(['DeepSeek-V4.1-Flash 1214', 'DeepSeek-V4.1-Pro', provider.model, 'deepseek-flash', 'deepseek-chat', 'deepseek-reasoner'].filter(Boolean)))
   return [{
     id: 'deepseek',
     name: 'DeepSeek API',
@@ -174,6 +174,12 @@ export const useSettings = create<Settings>(() => {
   const provider = { ...DEFAULT_PROVIDER, ...readJson<Partial<ProviderConfig>>(KEYS.provider, {}) }
   const providers = initialProviders()
   const current = activeProvider(providers, read(KEYS.activeProviderId))
+  // 一次性迁移到新版模型库：仅首次升级时更新默认选中，之后尊重用户选择
+  let activeModel = read(KEYS.activeModel)
+  if (read('chat-demo:model-library-v2') !== '1') {
+    activeModel = null
+    write('chat-demo:model-library-v2', '1')
+  }
   const savedEffort = read(KEYS.reasoningEffort)
   const reasoningEffort: ReasoningEffort =
     savedEffort === 'low' || savedEffort === 'max' ? savedEffort : 'high'
@@ -182,7 +188,7 @@ export const useSettings = create<Settings>(() => {
   provider,
   providers,
   activeProviderId: current.id,
-  activeModel: read(KEYS.activeModel) || current.models[0] || provider.model,
+  activeModel: activeModel || current.models[0] || provider.model,
   reasoningEffort,
   accountToken: read(KEYS.accountToken),
   accountUser: readJson<AccountUser | null>(KEYS.accountUser, null),

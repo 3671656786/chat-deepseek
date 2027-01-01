@@ -22,6 +22,7 @@ import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
 import { AUTH_EXPIRED_EVENT } from '../services/account.js'
+import { bindCloudSync } from '../services/chat/cloudSyncScheduler.js'
 import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
@@ -70,6 +71,15 @@ const MainApp = () => {
   // 文件数、存储空间达到上限时，附件上只显示「上传失败」，原因用 toast 说明
   useEffect(() => onUploadNotice(showToast), [])
   useEffect(bindChatPersistence, [])
+
+  const accountToken = useSettings((state) => state.accountToken)
+  const cloudSync = useSettings((state) => state.cloudSync)
+  useEffect(() => {
+    if (!accountToken || !cloudSync) {
+      return
+    }
+    return bindCloudSync()
+  }, [accountToken, cloudSync])
 
   // 云端/分享接口返回 401 时提示重新登录
   useEffect(() => {
