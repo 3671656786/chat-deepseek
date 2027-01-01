@@ -10,7 +10,7 @@ import styles from './Settings.module.css'
 
 /** 内置第三方模型提供商目录（仿 deepseek-harness） */
 const CATALOG: { id: string; name: string; protocol: 'anthropic' | 'openai'; baseUrl: string; models: string[] }[] = [
-  { id: 'deepseek', name: 'deepseek', protocol: 'anthropic', baseUrl: 'https://api.deepseek.com', models: ['deepseek-flash', 'deepseek-chat', 'deepseek-reasoner'] },
+  { id: 'deepseek', name: 'deepseek', protocol: 'anthropic', baseUrl: 'https://api.deepseek.com', models: ['deepseek-flash', 'deepseek-v4-pro'] },
   { id: 'openai', name: 'openai', protocol: 'openai', baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o-mini', 'gpt-4o'] },
   { id: 'anthropic', name: 'anthropic', protocol: 'anthropic', baseUrl: 'https://api.anthropic.com', models: ['claude-sonnet-4-5'] },
   { id: 'amazon-bedrock', name: 'amazon-bedrock', protocol: 'anthropic', baseUrl: 'https://bedrock-runtime.us-east-1.amazonaws.com', models: [] },

@@ -267,6 +267,8 @@ export const zh = {
   shareManageEmpty: '暂无分享中的对话',
   shareRevoke: '取消分享',
   shareRevokeConfirm: '确定取消该分享吗？取消后链接立即失效',
+  shareImportPlaceholder: '输入消息，导入后可接着对话…',
+  shareImportAndContinue: '导入并继续对话',
   shareOpenLink: '查看对话',
   models: '模型',
   searchModelPlaceholder: '搜索模型…',

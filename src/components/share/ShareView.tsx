@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { fetchPublicShare, shareUrl, type PublicShare, type SharedMessage } from '../../services/share.js'
 import { copyText } from '../../utils/clipboard.js'
+import { importSharedSessions } from '../../services/share/importShared.js'
 import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
 import { IconPanelLeftOutline16 } from '../base/icons.js'
@@ -72,6 +73,8 @@ export const ShareView = ({ shareId }: { shareId: string }) => {
   const [error, setError] = useState('')
   const [activeId, setActiveId] = useState('')
   const [sideOpen, setSideOpen] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [importing, setImporting] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -117,6 +120,24 @@ export const ShareView = ({ shareId }: { shareId: string }) => {
 
   const owner = share.username || t('shareAnonymous')
   const link = shareUrl(share.id)
+
+  const handleImport = async () => {
+    if (importing) {
+      return
+    }
+    setImporting(true)
+    try {
+      const ids = await importSharedSessions(share)
+      const params = new URLSearchParams({ import: ids[0] || '' })
+      if (draft.trim()) {
+        params.set('prompt', draft.trim())
+      }
+      window.location.href = `/?${params.toString()}`
+    } catch (err) {
+      showToast({ key: 'shareCreateFailed', type: 'error', params: { message: err instanceof Error ? err.message : String(err) } })
+      setImporting(false)
+    }
+  }
 
   return (
     <div className={styles.page}>
@@ -171,10 +192,34 @@ export const ShareView = ({ shareId }: { shareId: string }) => {
             </div>
           </div>
           <div className={styles.inputDock}>
-            <div className={styles.fakeInput}>{t('chatInputPlaceholderChat')}</div>
-            <div className={styles.fakeChips}>
-              <span className={styles.fakeChip}>{t('thinkingSwitch')}</span>
-              <span className={styles.fakeChip}>{t('search')}</span>
+            <div className={styles.importBox}>
+              <textarea
+                className={styles.importInput}
+                rows={2}
+                value={draft}
+                placeholder={t('shareImportPlaceholder')}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    void handleImport()
+                  }
+                }}
+              />
+              <div className={styles.importActions}>
+                <div className={styles.fakeChips}>
+                  <span className={styles.fakeChip}>{t('thinkingSwitch')}</span>
+                  <span className={styles.fakeChip}>{t('search')}</span>
+                </div>
+                <button
+                  type="button"
+                  className={styles.importButton}
+                  disabled={importing}
+                  onClick={() => void handleImport()}
+                >
+                  {t('shareImportAndContinue')}
+                </button>
+              </div>
             </div>
             <div className={styles.caveat}>{t('contentCaveat')}</div>
           </div>

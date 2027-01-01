@@ -90,7 +90,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   return (
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
-        <div className={styles.appName}>{t('appName')}</div>
+        <div className={styles.appName}>API-chat</div>
         <div className={styles.topActions}>
           <IconButton
             size="m"
@@ -102,18 +102,6 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
               openSearch({ top: rect.bottom, left: rect.left - 260 })
             }}
           />
-          {token ? (
-            <IconButton
-              size="m"
-              icon={<span className={styles.selectIcon}>☑</span>}
-              tooltip={t('shareSelectMode')}
-              tooltipPlacement="bottom"
-              onClick={() => {
-                setSelectMode(!selectMode)
-                setSelectedIds([])
-              }}
-            />
-          ) : null}
           <IconButton
             size="m"
             icon={<IconPanelLeftOutline16 />}
@@ -193,12 +181,26 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
             </Button>
           </div>
         ) : (
-          <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
-            <span className={styles.settingsIcon}>
-              <IconSettingsOutline16 />
-            </span>
-            <span className={styles.settingsLabel}>{t('settings')}</span>
-          </button>
+          <div className={styles.bottomRow}>
+            <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
+              <span className={styles.settingsIcon}>
+                <IconSettingsOutline16 />
+              </span>
+              <span className={styles.settingsLabel}>{t('settings')}</span>
+            </button>
+            {token ? (
+              <IconButton
+                size="m"
+                icon={<span className={styles.selectIcon}>☑</span>}
+                tooltip={t('shareSelectMode')}
+                tooltipPlacement="bottom"
+                onClick={() => {
+                  setSelectMode(true)
+                  setSelectedIds([])
+                }}
+              />
+            ) : null}
+          </div>
         )}
       </div>
       {shareLink ? (

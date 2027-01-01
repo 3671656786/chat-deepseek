@@ -54,6 +54,9 @@ type Settings = {
   siderCollapsed: boolean
 }
 
+/** DeepSeek 官方 API 当前有效的模型 ID（api-docs.deepseek.com/quick_start/pricing） */
+export const DEEPSEEK_MODELS = ['deepseek-flash', 'deepseek-v4-pro']
+
 const DEFAULT_PROVIDER: ProviderConfig = {
   template: 'deepseek',
   protocol: 'anthropic',
@@ -151,10 +154,17 @@ const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide'
 const initialProviders = (): ModelProvider[] => {
   const saved = readJson<ModelProvider[] | null>(KEYS.providers, null)
   if (Array.isArray(saved) && saved.length > 0) {
-    return saved
+    // 清理历史版本写入的展示名与已下线模型名，仅保留官方有效 ID
+    return saved.map((p) => {
+      if (p.id !== 'deepseek') {
+        return p
+      }
+      const valid = (p.models || []).filter((m) => DEEPSEEK_MODELS.includes(m))
+      return { ...p, models: valid.length > 0 ? valid : [...DEEPSEEK_MODELS] }
+    })
   }
   const provider = { ...DEFAULT_PROVIDER, ...readJson<Partial<ProviderConfig>>(KEYS.provider, {}) }
-  const models = Array.from(new Set(['DeepSeek-V4.1-Flash 1214', 'DeepSeek-V4.1-Pro', provider.model, 'deepseek-flash', 'deepseek-chat', 'deepseek-reasoner'].filter(Boolean)))
+  const models = [...DEEPSEEK_MODELS]
   return [{
     id: 'deepseek',
     name: 'DeepSeek API',
@@ -174,11 +184,10 @@ export const useSettings = create<Settings>(() => {
   const provider = { ...DEFAULT_PROVIDER, ...readJson<Partial<ProviderConfig>>(KEYS.provider, {}) }
   const providers = initialProviders()
   const current = activeProvider(providers, read(KEYS.activeProviderId))
-  // 一次性迁移到新版模型库：仅首次升级时更新默认选中，之后尊重用户选择
   let activeModel = read(KEYS.activeModel)
-  if (read('chat-demo:model-library-v2') !== '1') {
-    activeModel = null
-    write('chat-demo:model-library-v2', '1')
+  if (!activeModel || !current.models.includes(activeModel)) {
+    activeModel = current.models[0] || provider.model
+    write(KEYS.activeModel, activeModel)
   }
   const savedEffort = read(KEYS.reasoningEffort)
   const reasoningEffort: ReasoningEffort =

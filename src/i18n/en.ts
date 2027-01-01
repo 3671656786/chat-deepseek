@@ -276,6 +276,8 @@ export const en = {
   shareManageEmpty: 'No active shares yet',
   shareRevoke: 'Revoke share',
   shareRevokeConfirm: 'Revoke this share? The link will stop working immediately',
+  shareImportPlaceholder: 'Type a message to import and continue the conversation…',
+  shareImportAndContinue: 'Import & continue',
   shareOpenLink: 'Open conversation',
   models: 'Models',
   searchModelPlaceholder: 'Search models…',

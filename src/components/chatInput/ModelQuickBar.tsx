@@ -12,54 +12,57 @@ import styles from './ModelQuickBar.module.css'
 
 const EFFORTS: ReasoningEffort[] = ['low', 'high', 'max']
 
-/** 输入区上方的模型与推理等级快捷切换条（仿官方 deepseek-harness） */
-export const ModelQuickBar = () => {
+/** 官方模型版本展示名（请求仍发送真实 API model ID） */
+const MODEL_LABELS: Record<string, { label: string; badge?: string }> = {
+  'deepseek-flash': { label: 'DeepSeek-V4.1-Flash', badge: '1214' },
+  'deepseek-v4-pro': { label: 'DeepSeek-V4-Pro', badge: '0813' },
+}
+const modelDisplay = (id: string) => MODEL_LABELS[id] || { label: id }
+
+const effortLabel = (effort: ReasoningEffort) =>
+  `effort${effort[0].toUpperCase()}${effort.slice(1)}` as 'effortLow' | 'effortHigh' | 'effortMax'
+
+/** 内嵌在对话框中的模型与推理等级选择器（新对话与已有对话共用） */
+export const ModelPickerChip = () => {
   const t = useTranslate()
   const isMobile = useIsMobile()
   const providers = useSettings((state) => state.providers)
   const activeProviderId = useSettings((state) => state.activeProviderId)
   const activeModel = useSettings((state) => state.activeModel)
   const reasoningEffort = useSettings((state) => state.reasoningEffort)
-  const [menu, setMenu] = useState<'model' | 'effort' | null>(null)
+  const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [showEfforts, setShowEfforts] = useState(false)
   const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null)
 
   const entries = useMemo(() => {
     const keyword = query.trim().toLowerCase()
     return providers.flatMap((p) => {
-      const matched = p.models.filter((m) => !keyword || m.toLowerCase().includes(keyword) || p.name.toLowerCase().includes(keyword))
+      const matched = p.models.filter(
+        (m) =>
+          !keyword ||
+          m.toLowerCase().includes(keyword) ||
+          modelDisplay(m).label.toLowerCase().includes(keyword) ||
+          p.name.toLowerCase().includes(keyword)
+      )
       return matched.map((model, index) => ({ provider: p, model, firstInGroup: index === 0 }))
     })
   }, [providers, query])
 
   useEffect(() => {
-    if (!menu) {
+    if (!open) {
       return
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setMenu(null)
+        setOpen(false)
       }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [menu])
+  }, [open])
 
-  const toggleMenu = (kind: 'model' | 'effort', event: React.MouseEvent<HTMLButtonElement>) => {
-    if (menu === kind) {
-      setMenu(null)
-      return
-    }
-    const rect = event.currentTarget.getBoundingClientRect()
-    setAnchor({ top: rect.top, left: rect.left })
-    setQuery('')
-    setMenu(kind)
-  }
-
-  const badge = activeModel.match(/1214/)
-    ? <span className={styles.badge}>1214</span>
-    : null
-  const label = activeModel.replace(/-?1214/, '')
+  const display = modelDisplay(activeModel)
 
   const popoverStyle = isMobile || !anchor
     ? undefined
@@ -70,25 +73,53 @@ export const ModelQuickBar = () => {
 
   return (
     <>
-      <div className={styles.bar}>
-        <button type="button" className={styles.chip} onClick={(e) => toggleMenu('model', e)}>
-          <span className={styles.chipLabel}>{t('quickModel')}</span>
-          <span className={styles.chipValue}>{label || activeModel}</span>
-          {badge}
-          <span className={styles.chevron}>›</span>
-        </button>
-        <button type="button" className={styles.chip} onClick={(e) => toggleMenu('effort', e)}>
-          <span className={styles.chipLabel}>{t('reasoningEffort')}</span>
-          <span className={styles.chipValue}>{t(`effort${reasoningEffort[0].toUpperCase()}${reasoningEffort.slice(1)}` as 'effortLow' | 'effortHigh' | 'effortMax')}</span>
-          <span className={styles.chevron}>›</span>
-        </button>
-      </div>
-      {menu
+      <button
+        type="button"
+        className={styles.chip}
+        aria-label={t('quickModel')}
+        onClick={(event) => {
+          if (open) {
+            setOpen(false)
+            return
+          }
+          const rect = event.currentTarget.getBoundingClientRect()
+          setAnchor({ top: rect.top, left: rect.left })
+          setQuery('')
+          setShowEfforts(false)
+          setOpen(true)
+        }}
+      >
+        <span className={styles.chipValue}>{display.label}</span>
+        {display.badge ? <span className={styles.badge}>{display.badge}</span> : null}
+        <span className={styles.chevron}>›</span>
+      </button>
+      {open
         ? createPortal(
             <>
-              <div className={styles.mask} onMouseDown={() => setMenu(null)} />
+              <div className={styles.mask} onMouseDown={() => setOpen(false)} />
               <div className={styles.popover} style={popoverStyle} onMouseDown={(e) => e.stopPropagation()}>
-                {menu === 'model' ? (
+                {showEfforts ? (
+                  <div className={styles.list}>
+                    <button type="button" className={styles.backRow} onClick={() => setShowEfforts(false)}>
+                      ‹ {t('reasoningEffort')}
+                    </button>
+                    {EFFORTS.map((effort) => (
+                      <button
+                        key={effort}
+                        type="button"
+                        className={`${styles.row} ${effort === reasoningEffort ? styles.rowActive : ''}`}
+                        onClick={() => {
+                          setReasoningEffort(effort)
+                          setShowEfforts(false)
+                          setOpen(false)
+                        }}
+                      >
+                        <span className={styles.rowModel}>{t(effortLabel(effort))}</span>
+                        {effort === reasoningEffort ? <span className={styles.check}>✓</span> : null}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
                   <>
                     <div className={styles.searchRow}>
                       <input
@@ -104,6 +135,7 @@ export const ModelQuickBar = () => {
                         <div className={styles.empty}>{t('conversationSearchEmpty')}</div>
                       ) : (
                         entries.map(({ provider, model, firstInGroup }) => {
+                          const info = modelDisplay(model)
                           const selected = provider.id === activeProviderId && model === activeModel
                           return (
                             <button
@@ -112,37 +144,25 @@ export const ModelQuickBar = () => {
                               className={`${styles.row} ${selected ? styles.rowActive : ''}`}
                               onClick={() => {
                                 setActiveModel(provider.id, model)
-                                setMenu(null)
+                                setOpen(false)
                               }}
                             >
                               {firstInGroup ? <span className={styles.groupLabel}>{provider.name}</span> : null}
-                              <span className={styles.rowModel}>{model}</span>
+                              <span className={styles.rowModel}>
+                                {info.label}
+                                {info.badge ? <span className={styles.badge}>{info.badge}</span> : null}
+                              </span>
                               {selected ? <span className={styles.check}>✓</span> : null}
                             </button>
                           )
                         })
                       )}
                     </div>
+                    <button type="button" className={styles.effortRow} onClick={() => setShowEfforts(true)}>
+                      <span>{t('reasoningEffort')}</span>
+                      <span className={styles.effortValue}>{t(effortLabel(reasoningEffort))} ›</span>
+                    </button>
                   </>
-                ) : (
-                  <div className={styles.list}>
-                    {EFFORTS.map((effort) => (
-                      <button
-                        key={effort}
-                        type="button"
-                        className={`${styles.row} ${effort === reasoningEffort ? styles.rowActive : ''}`}
-                        onClick={() => {
-                          setReasoningEffort(effort)
-                          setMenu(null)
-                        }}
-                      >
-                        <span className={styles.rowModel}>
-                          {t(`effort${effort[0].toUpperCase()}${effort.slice(1)}` as 'effortLow' | 'effortHigh' | 'effortMax')}
-                        </span>
-                        {effort === reasoningEffort ? <span className={styles.check}>✓</span> : null}
-                      </button>
-                    ))}
-                  </div>
                 )}
               </div>
             </>,

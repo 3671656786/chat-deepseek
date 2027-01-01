@@ -24,6 +24,8 @@ import { onUploadNotice } from '../services/attachments.js'
 import { AUTH_EXPIRED_EVENT } from '../services/account.js'
 import { bindCloudSync } from '../services/chat/cloudSyncScheduler.js'
 import { Button } from '../components/base/Button.js'
+import { setDraftText } from '../services/chat/drafts.js'
+import { sendMessage } from '../services/chat/store.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { closeMobileSider } from '../components/sider/mobileSiderState.js'
@@ -99,6 +101,24 @@ const MainApp = () => {
     void initChat()
     // 首次打开先在设置里输入 API Key
     ensureApiKey()
+
+    // 从分享页导入会话并继续对话
+    const params = new URLSearchParams(window.location.search)
+    const importId = params.get('import')
+    if (!importId) {
+      return
+    }
+    const prompt = params.get('prompt') || ''
+    window.history.replaceState(null, '', '/')
+    void initChat().then(() => {
+      selectSession(importId)
+      if (prompt) {
+        setDraftText(importId, prompt)
+        if (useSettings.getState().apiKey) {
+          setTimeout(() => sendMessage(importId), 80)
+        }
+      }
+    })
   }, [])
 
   return (
