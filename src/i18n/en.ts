@@ -271,7 +271,7 @@ export const en = {
   conversationSearch: 'Search conversations',
   conversationSearchPlaceholder: 'Search conversation titles',
   conversationSearchEmpty: 'No matching conversations',
-  scrollToBottom: 'Scroll to latest',
+  scrollToBottom: 'Back to bottom',
   sharedBy: 'Conversation shared by {username}',
   shareAnonymous: 'a user',
   shareNotice: 'This conversation was shared by {username}. Content is AI-generated; please verify carefully.',

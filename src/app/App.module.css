@@ -52,7 +52,7 @@
   text-align: center;
 }
 
-@media not all and (min-width: 720px) {
+@media not all and (min-width: 640px) {
   .frame {
     position: fixed;
     top: var(--app-viewport-top, 0px);

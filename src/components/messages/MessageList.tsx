@@ -246,9 +246,9 @@ export const MessageList = ({
             title={t('scrollToBottom')}
             onClick={jumpToBottom}
           >
-            <svg width={18} height={18} viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <svg width={16} height={16} viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path
-                d="M9 3.2v10.4m0 0-4-4m4 4 4-4"
+                d="M3.5 6 8 10.5 12.5 6"
                 stroke="currentColor"
                 strokeWidth="1.6"
                 strokeLinecap="round"

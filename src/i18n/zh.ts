@@ -262,7 +262,7 @@ export const zh = {
   conversationSearch: '搜索历史对话',
   conversationSearchPlaceholder: '搜索对话标题',
   conversationSearchEmpty: '没有找到相关对话',
-  scrollToBottom: '回到最新消息',
+  scrollToBottom: '回到底部',
   sharedBy: '{username}分享的对话',
   shareAnonymous: '某用户',
   shareNotice: '该对话由 {username} 分享，由 AI 生成，请仔细甄别。',

@@ -43,7 +43,7 @@ body.change-theme *::after {
   transition: none !important;
 }
 
-@media not all and (min-width: 720px) {
+@media not all and (min-width: 640px) {
   html,
   body,
   #root {

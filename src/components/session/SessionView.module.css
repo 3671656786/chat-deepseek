@@ -59,7 +59,7 @@
   user-select: none;
 }
 
-@media not all and (min-width: 720px) {
+@media not all and (min-width: 640px) {
   .inputContainer {
     position: relative;
     bottom: auto;

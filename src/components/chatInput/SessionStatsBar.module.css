@@ -108,7 +108,7 @@
   }
 }
 
-@media not all and (min-width: 720px) {
+@media not all and (min-width: 640px) {
   .popover {
     left: 0;
     right: 0;

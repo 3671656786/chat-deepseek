@@ -54,7 +54,7 @@
   }
 }
 
-@media not all and (min-width: 720px) {
+@media not all and (min-width: 640px) {
   .panel {
     position: fixed;
     inset: 0;

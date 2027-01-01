@@ -210,7 +210,7 @@
   background: var(--dsw-alias-button-primary-hover);
 }
 
-@media (max-width: 719px) {
+@media (max-width: 639px) {
   .panel {
     right: 12px;
     bottom: calc(12px + env(safe-area-inset-bottom));
