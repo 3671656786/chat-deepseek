@@ -16,6 +16,17 @@ import { DATA_DIR } from './config.mjs'
  */
 const HOMES_ROOT = join(DATA_DIR, 'users', 'homes')
 const NS = 'chat-deepseek'
+const CONFIGS_FILE = join(DATA_DIR, 'cloud-configs.json')
+/** 云端加密配置（API Key / 自定义模型）也计入 10MB 总配额 */
+const configBytes = (userId) => {
+  try {
+    const map = JSON.parse(readFileSync(CONFIGS_FILE, 'utf8'))
+    const rec = map?.[userId]
+    return rec ? Buffer.byteLength(JSON.stringify(rec), 'utf8') : 0
+  } catch {
+    return 0
+  }
+}
 const LIMIT_BYTES = 10 * 1024 * 1024
 const KEY_RE = /^[A-Za-z0-9_-]{1,120}$/
 const USER_RE = /^[A-Za-z0-9_-]{1,128}$/
@@ -160,7 +171,7 @@ export const createLocalCloudStore = () => ({
         const payload = JSON.stringify(body)
         const usedBytes = listFiles(cloud)
           .filter((f) => f.path !== target)
-          .reduce((sum, f) => sum + f.size, 0)
+          .reduce((sum, f) => sum + f.size, 0) + configBytes(userId)
         if (usedBytes + Buffer.byteLength(payload) > LIMIT_BYTES) {
           const err = new Error('云端存储已达 10MB 上限，请删除旧会话后再保存')
           err.status = 413

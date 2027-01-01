@@ -7,6 +7,8 @@
 
 .popover {
   position: fixed;
+  top: 56px;
+  right: 16px;
   z-index: 850;
   display: flex;
   flex-direction: column;

@@ -11,6 +11,7 @@ import {
 } from './parseflow.mjs'
 import { listShares, createShare, deleteShare, getPublicShare, renderSharePage } from './shares.mjs'
 import { createLocalCloudStore } from './local-cloud-store.mjs'
+import { saveCloudConfig, getCloudConfig, deleteCloudConfig, getCloudConfigBytes } from './cloud-config.mjs'
 
 // PF 登录模式下启用云端保存：会话存本机 server/data/cloud/<userId>/，PF 仅负责账号鉴权
 if (isParseFlowMode()) {
@@ -288,18 +289,45 @@ const handleApi = async (req, res, pathname) => {
       sendJson(res, 200, { user: getUserById(userId) })
       return
     }
+    if (pathname === '/api/cloud/config') {
+      if (req.method === 'GET') {
+        sendJson(res, 200, { config: getCloudConfig(userId) })
+        return
+      }
+      if (req.method === 'PUT') {
+        saveCloudConfig(userId, await parseJson(req))
+        sendJson(res, 200, { ok: true })
+        return
+      }
+      if (req.method === 'DELETE') {
+        deleteCloudConfig(userId)
+        sendJson(res, 200, { ok: true })
+        return
+      }
+    }
+    // 云端已用容量：对话 + 云端配置（API Key/模型）合计 10MB/号
+    if (pathname === '/api/cloud/usage' && req.method === 'GET') {
+      const dataBytes = getCloudConfigBytes(userId)
+      const store = getCloudStore()
+      const sessionUsage = typeof store?.usage === 'function'
+        ? await store.usage({ userId })
+        : { usedBytes: 0, count: 0, limitMB: 10 }
+      const usedBytes = sessionUsage.usedBytes + dataBytes
+      const limitMB = sessionUsage.limitMB || 10
+      sendJson(res, 200, {
+        ...sessionUsage,
+        usedBytes,
+        usedMB: Math.round((usedBytes / 1024 / 1024) * 100) / 100,
+        limitMB,
+        percent: Math.min(100, Math.round((usedBytes / (limitMB * 1024 * 1024)) * 10000) / 100),
+        sessionsBytes: sessionUsage.usedBytes,
+        dataBytes,
+      })
+      return
+    }
     if (pathname.startsWith('/api/cloud/')) {
       const store = getCloudStore()
       if (!store) throw cloudNotConfigured()
-      // 云端已用容量：上限 10MB/号
-      if (pathname === '/api/cloud/usage' && req.method === 'GET') {
-        if (typeof store.usage !== 'function') {
-          sendJson(res, 501, { error: { message: '当前云存储未实现容量统计' } })
-          return
-        }
-        sendJson(res, 200, await store.usage({ userId }))
-        return
-      }
       // 统一会话格式透传给外部云存储适配器
       const query = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams
       const result = await store.handle({

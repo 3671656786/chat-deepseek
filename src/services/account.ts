@@ -1,4 +1,4 @@
-import { setAccount, type AccountUser } from './settings.js'
+import { setAccount, type AccountUser, type ModelProvider, type ReasoningEffort } from './settings.js'
 
 export { setAccount } from './settings.js'
 
@@ -94,6 +94,8 @@ export type CloudUsage = {
   limitMB: number
   percent: number
   count: number
+  sessionsBytes: number
+  dataBytes: number
 }
 
 export const fetchCloudUsage = async (token: string): Promise<CloudUsage> => {
@@ -104,8 +106,30 @@ export const fetchCloudUsage = async (token: string): Promise<CloudUsage> => {
     limitMB: num(data.limitMB, 10),
     percent: num(data.percent),
     count: num(data.count),
+    sessionsBytes: num(data.sessionsBytes),
+    dataBytes: num(data.dataBytes),
   }
 }
+
+export type CloudConfig = {
+  apiKey: string
+  providers?: ModelProvider[]
+  activeProviderId?: string
+  activeModel?: string
+  reasoningEffort?: ReasoningEffort
+  thinking?: boolean
+  search?: boolean
+  safetyCheck?: boolean
+}
+
+export const fetchCloudConfig = async (token: string) =>
+  (await jsonRequest('/api/cloud/config', undefined, token)).config as CloudConfig | null
+
+export const saveCloudConfig = async (token: string, config: CloudConfig) =>
+  jsonRequest('/api/cloud/config', config, token, 'PUT')
+
+export const deleteCloudConfig = async (token: string) =>
+  jsonRequest('/api/cloud/config', undefined, token, 'DELETE')
 
 export type AuthConfig = {
   authMode: 'local' | 'parseflow'

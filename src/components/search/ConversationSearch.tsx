@@ -14,7 +14,6 @@ export const ConversationSearch = () => {
   const t = useTranslate()
   const isMobile = useIsMobile()
   const open = useConversationSearch((state) => state.open)
-  const anchor = useConversationSearch((state) => state.anchor)
   const closeSearch = useConversationSearch((state) => state.closeSearch)
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
@@ -77,9 +76,9 @@ export const ConversationSearch = () => {
     return null
   }
 
-  const style = isMobile || !anchor
+  const style = isMobile
     ? undefined
-    : { top: anchor.top + 38, left: Math.max(12, Math.min(anchor.left, window.innerWidth - 332)) }
+    : { top: 56, right: 16 }
 
   return createPortal(
     <>

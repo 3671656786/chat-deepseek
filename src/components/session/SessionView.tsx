@@ -5,6 +5,9 @@ import type { Session } from '../../services/chat/types.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
 import { MessageList } from '../messages/MessageList.js'
 import { MessageShareButton } from '../messages/MessageShareButton.js'
+import { IconSearchOutline16 } from '../base/icons.js'
+import { IconButton } from '../base/IconButton.js'
+import { openSearch } from '../search/conversationSearchState.js'
 import { SessionStatsBar } from '../chatInput/SessionStatsBar.js'
 import { MobileHeader } from './MobileHeader.js'
 import styles from './SessionView.module.css'
@@ -32,6 +35,12 @@ export const SessionView = ({
             {title}
           </div>
           <div className={styles.headerActions}>
+            <IconButton
+              size="m"
+              icon={<IconSearchOutline16 />}
+              tooltip={t('conversationSearch')}
+              onClick={() => openSearch()}
+            />
             <MessageShareButton session={session} />
           </div>
         </div>

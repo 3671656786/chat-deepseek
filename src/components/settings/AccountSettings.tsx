@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
   fetchAuthConfig,
+  fetchCloudConfig,
+  saveCloudConfig,
+  deleteCloudConfig,
   fetchCloudUsage,
   loginAccount,
   logoutAccount,
@@ -10,10 +13,14 @@ import {
   setAccount as commitAccount,
   startDeviceAuth,
   type AuthConfig,
+  type CloudConfig,
   type CloudUsage,
   type DeviceStart,
 } from '../../services/account.js'
-import { setCloudSync, useSettings } from '../../services/settings.js'
+import {
+  setApiKey, setCloudSync, setProviders, setReasoningEffort,
+  setSafetyCheck, setSearch, setThinking, useSettings,
+} from '../../services/settings.js'
 import { syncCloudSessions } from '../../services/chat/cloudSync.js'
 import { pullAndApplyCloudSessions } from '../../services/chat/cloudSyncScheduler.js'
 import { useChatStore } from '../../services/chat/store.js'
@@ -38,6 +45,9 @@ export const AccountSettings = () => {
   const [deviceError, setDeviceError] = useState('')
   const [usage, setUsage] = useState<CloudUsage | null>(null)
   const syncedTokenRef = useRef<string | null>(null)
+  const restoredTokenRef = useRef<string | null>(null)
+  const [cloudConfigSaved, setCloudConfigSaved] = useState(false)
+  const [savingConfig, setSavingConfig] = useState(false)
 
   useEffect(() => {
     void fetchAuthConfig().then(setConfig).catch(() => setConfig(null))
@@ -63,6 +73,119 @@ export const AccountSettings = () => {
       setUsage(null)
     }
   }, [token, config?.parseflowEnabled, refreshUsage])
+
+  const collectCloudConfig = (): CloudConfig => {
+    const state = useSettings.getState()
+    return {
+      apiKey: state.apiKey || '',
+      providers: state.providers,
+      activeProviderId: state.activeProviderId,
+      activeModel: state.activeModel,
+      reasoningEffort: state.reasoningEffort,
+      thinking: state.thinking,
+      search: state.search,
+      safetyCheck: state.safetyCheck,
+    }
+  }
+
+  const applyCloudConfig = (remote: CloudConfig, force = false) => {
+    const state = useSettings.getState()
+    if (remote.providers?.length && (force || state.providers.length <= 1)) {
+      setProviders(remote.providers, remote.activeProviderId, remote.activeModel)
+    }
+    if (remote.apiKey && (force || !state.apiKey)) {
+      setApiKey(remote.apiKey)
+    }
+    if (remote.reasoningEffort && (force || !localStorage.getItem('chat-demo:reasoning-effort'))) {
+      setReasoningEffort(remote.reasoningEffort)
+    }
+    if (typeof remote.thinking === 'boolean' && force) {
+      setThinking(remote.thinking)
+    }
+    if (typeof remote.search === 'boolean' && force) {
+      setSearch(remote.search)
+    }
+    if (typeof remote.safetyCheck === 'boolean' && force) {
+      setSafetyCheck(remote.safetyCheck)
+    }
+  }
+
+  const handleSaveCloudConfig = async () => {
+    if (!token) {
+      return
+    }
+    setSavingConfig(true)
+    try {
+      await saveCloudConfig(token, collectCloudConfig())
+      setCloudConfigSaved(true)
+      showToast({ key: 'cloudConfigSaved' })
+    } catch (err) {
+      showToast({
+        key: 'cloudSyncFailed',
+        params: { message: err instanceof Error ? err.message : String(err) },
+      })
+    } finally {
+      setSavingConfig(false)
+    }
+  }
+
+  const handleRestoreCloudConfig = async () => {
+    if (!token) {
+      return
+    }
+    setSavingConfig(true)
+    try {
+      const remote = await fetchCloudConfig(token)
+      if (!remote) {
+        showToast({ key: 'cloudConfigNotFound' })
+      } else {
+        applyCloudConfig(remote, true)
+        showToast({ key: 'cloudConfigRestored' })
+      }
+    } catch (err) {
+      showToast({
+        key: 'cloudSyncFailed',
+        params: { message: err instanceof Error ? err.message : String(err) },
+      })
+    } finally {
+      setSavingConfig(false)
+    }
+  }
+
+  const handleDeleteCloudConfig = async () => {
+    if (!token) {
+      return
+    }
+    setSavingConfig(true)
+    try {
+      await deleteCloudConfig(token)
+      setCloudConfigSaved(false)
+      showToast({ key: 'cloudConfigRemoved' })
+    } catch (err) {
+      showToast({
+        key: 'cloudSyncFailed',
+        params: { message: err instanceof Error ? err.message : String(err) },
+      })
+    } finally {
+      setSavingConfig(false)
+    }
+  }
+
+  // 登录后自动检测并恢复云端配置（仅首次登录该账号）
+  useEffect(() => {
+    if (!token || config?.parseflowEnabled !== true || restoredTokenRef.current === token) {
+      return
+    }
+    restoredTokenRef.current = token
+    void fetchCloudConfig(token)
+      .then((remote) => {
+        if (remote) {
+          applyCloudConfig(remote)
+          setCloudConfigSaved(true)
+        }
+      })
+      .catch(() => {})
+  }, [token, config?.parseflowEnabled])
 
   // 已开启云端保存的账号登录/升级后自动补传历史会话，并拉取其他设备的新会话
   useEffect(() => {
@@ -293,6 +416,18 @@ export const AccountSettings = () => {
               limit: usage.limitMB.toFixed(2),
             })}
           </div>
+          <div className={styles.usageText}>
+            {t('cloudStorageBreakdown', {
+              sessions: (usage.sessionsBytes / 1024 / 1024).toFixed(2),
+              data: (usage.dataBytes / 1024 / 1024).toFixed(2),
+            })}
+          </div>
+          <div className={styles.usageText}>
+            {t('cloudStorageBreakdown', {
+              sessions: (usage.sessionsBytes / 1024 / 1024).toFixed(2),
+              data: (usage.dataBytes / 1024 / 1024).toFixed(2),
+            })}
+          </div>
           <div className={styles.usageTrack} role="progressbar" aria-valuenow={usage.percent} aria-valuemin={0} aria-valuemax={100}>
             <span style={{ width: `${usage.percent}%` }} />
           </div>
@@ -324,6 +459,27 @@ export const AccountSettings = () => {
           >
             {t(syncingCloud ? 'cloudSyncSyncing' : cloudSync ? 'cloudSyncEnabledShort' : 'cloudSync')}
           </Button>
+        </div>
+      </div>
+      <div className={styles.switchRow}>
+        <div className={styles.switchInfo}>
+          <div className={styles.switchTitle}>{t('cloudConfigTitle')}</div>
+          <div className={styles.switchDesc}>{t('cloudConfigDesc')}</div>
+        </div>
+        <div className={styles.panelActions}>
+          <Button variant="outlined" size="s" disabled={savingConfig} onClick={() => void handleSaveCloudConfig()}>
+            {t('cloudConfigSave')}
+          </Button>
+          {cloudConfigSaved ? (
+            <Button variant="outlined" size="s" disabled={savingConfig} onClick={() => void handleRestoreCloudConfig()}>
+              {t('cloudConfigRestore')}
+            </Button>
+          ) : null}
+          {cloudConfigSaved ? (
+            <Button variant="dangerOutlined" size="s" disabled={savingConfig} onClick={() => void handleDeleteCloudConfig()}>
+              {t('cloudConfigRemove')}
+            </Button>
+          ) : null}
         </div>
       </div>
       <ShareManage token={token || ''} />
