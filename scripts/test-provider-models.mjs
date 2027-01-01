@@ -38,6 +38,29 @@ const up = createServer((req, res) => {
   if (url.pathname === '/badlist/models') {
     return send(200, { hello: 'world' })
   }
+  if (url.pathname === '/v1/chat/completions' && req.method === 'POST') {
+    let raw = ''
+    req.on('data', (chunk) => { raw += chunk })
+    req.on('end', () => {
+      const body = JSON.parse(raw || '{}')
+      seen.push({ chatModel: body.model, auth: req.headers.authorization })
+      if (req.headers.authorization !== 'Bearer sk-openai-test') {
+        res.writeHead(401, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: { message: 'unauthorized' } }))
+        return
+      }
+      if (body.model !== 'glm-4.7') {
+        res.writeHead(400, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: { message: '模型不存在，请检查模型代码。' } }))
+        return
+      }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
+      res.write('data: {"model":"glm-4.7","choices":[{"index":0,"delta":{"role":"assistant","content":"ok"},"finish_reason":null}]}\n\n')
+      res.write('data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n')
+      res.end('data: [DONE]\n\n')
+    })
+    return
+  }
   send(404, { error: { message: 'mock not found' } })
 })
 await new Promise((r) => up.listen(UP_PORT, '127.0.0.1', r))
@@ -144,7 +167,50 @@ try {
   assert.notEqual(badList.status, 200)
   assert.match(badList.json.error?.message || '', /模型列表/)
 
-  console.log('提供商模型列表查询测试全部通过 ✅')
+  // 保存自定义提供商后，用获取到的模型发消息：网关必须把 body.model 原样传给上游
+  await call('/api/cloud/config', {
+    method: 'PUT', token,
+    body: {
+      apiKey: 'sk-openai-test',
+      providers: [
+        { id: 'deepseek', name: 'DeepSeek API', template: 'deepseek', protocol: 'anthropic', baseUrl: 'https://api.deepseek.com', apiKey: '', models: ['deepseek-flash'], builtin: true },
+        { id: 'zhipu', name: 'Zhipu', template: 'custom', protocol: 'openai', baseUrl: `http://127.0.0.1:${UP_PORT}/v1`, apiKey: 'sk-openai-test', models: ['glm-4.7'] },
+      ],
+      activeProviderId: 'zhipu', activeModel: 'glm-4.7',
+    },
+  })
+  const chat = await fetch(`${BASE}/anthropic/v1/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      'X-Provider-Id': 'zhipu',
+    },
+    body: JSON.stringify({
+      model: 'glm-4.7',
+      messages: [{ role: 'user', content: 'hi' }],
+      stream: true,
+    }),
+  })
+  assert.equal(chat.status, 200)
+  const chatText = await chat.text()
+  assert.ok(chatText.includes('message_stop'))
+  assert.ok(seen.some((s) => s.chatModel === 'glm-4.7' && s.auth === 'Bearer sk-openai-test'), '上游收到选中的自定义模型 ID')
+
+  // 提供商未同步到云端时返回明确错误，不再静默落到 DeepSeek 导致「模型不存在」
+  const unsynced = await fetch(`${BASE}/anthropic/v1/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      'X-Provider-Id': 'not-saved-yet',
+    },
+    body: JSON.stringify({ model: 'glm-4.7', messages: [{ role: 'user', content: 'hi' }], stream: true }),
+  })
+  assert.equal(unsynced.status, 409)
+  assert.equal((await unsynced.json()).error?.code, 'PROVIDER_NOT_SYNCED')
+
+  console.log('提供商模型列表查询与自定义模型调用测试全部通过 ✅')
 } finally {
   app.kill()
   up.close()

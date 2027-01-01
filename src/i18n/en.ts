@@ -388,4 +388,6 @@ export const en = {
   modelFetchAdopt: 'Update list',
   modelFetchKeepOne: 'Keep at least one model',
   modelFetchSelected: '{count} / {total} models selected',
+  saving: 'Saving…',
+  providerSaveFailed: 'Failed to save cloud config. Check your connection and try again.',
 } satisfies Record<keyof typeof zh, string>

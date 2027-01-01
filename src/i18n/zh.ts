@@ -379,4 +379,6 @@ export const zh = {
   modelFetchAdopt: '更新模型列表',
   modelFetchKeepOne: '至少保留一个模型',
   modelFetchSelected: '已选 {count} / {total} 个模型',
+  saving: '保存中…',
+  providerSaveFailed: '保存云端配置失败，请检查网络后重试',
 } as const

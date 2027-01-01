@@ -41,8 +41,9 @@ import {
   type UserMessage,
 } from './types.js'
 
-/** deepseek-flash 同时支持深度思考与图片输入 */
+/** 当前选中提供商的默认模型，仅在尚未选择模型时兜底 */
 const MODEL: ChatModel = 'deepseek-flash'
+const selectedModel = (activeModel?: string) => activeModel?.trim() || MODEL
 /** 所有生成请求统一携带的助手身份说明 */
 const SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
@@ -290,14 +291,14 @@ export const bindChatPersistence = () => {
   }
 }
 
-/** 按当前开关创建回复：深度思考对应 thinking，智能搜索控制 deepseek_web_search。 */
+/** 按当前开关与模型创建回复：模型取设置中当前选中的提供商/模型，深度思考对应 thinking，智能搜索控制 deepseek_web_search。 */
 const createReply = (): AssistantMessage => {
-  const { thinking, search } = useSettings.getState()
+  const { thinking, search, activeModel } = useSettings.getState()
   return {
     id: createId(),
     role: 'assistant',
     createdAt: Date.now(),
-    model: MODEL,
+    model: selectedModel(activeModel),
     thinking,
     search,
     prefix: true,
@@ -781,11 +782,11 @@ export const continueReply = (sessionId: string, messageId: string) => {
   ) {
     return
   }
-  const { thinking, search } = useSettings.getState()
+  const { thinking, search, activeModel } = useSettings.getState()
   const reply: AssistantMessage = {
     ...previous,
-    // 未记录请求配置的回复，续写时使用默认模型和当前开关。
-    model: previous.model ?? MODEL,
+    // 未记录请求配置的回复，续写时使用当前模型和开关。
+    model: previous.model ?? selectedModel(activeModel),
     thinking: previous.thinking ?? thinking,
     search: previous.search ?? search,
     status: 'pending',
@@ -1087,9 +1088,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           initial.thinking ?? false,
           latestReminder
         )
+        // 续写沿用原回答模型；重新生成/新提问使用创建回复时捕获的模型
+        const requestModel = prepared.prefix?.model ?? initial.model ?? selectedModel(useSettings.getState().activeModel)
         const events = streamMessage(
           {
-            model: initial.model ?? MODEL,
+            model: requestModel,
             system: SYSTEM_PROMPT,
             messages,
             thinking: initial.thinking

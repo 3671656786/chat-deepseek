@@ -38,7 +38,10 @@ export const useApiKeyForm = (onSaved?: () => void) => {
     try {
       await verifyApiKey(apiKey)
       setApiKey(apiKey)
-      await flushCloudConfigSave()
+      const saved = await flushCloudConfigSave()
+      if (!saved) {
+        throw new Error(t('providerSaveFailed'))
+      }
       setValue('')
       onSaved?.()
     } catch (e) {

@@ -59,17 +59,17 @@ const stopAutoSave = () => {
   }
 }
 
-/** 把当前账号配置（API Key / 模型 / 对话偏好）加密保存到云端 */
-export const persistCloudConfig = async (force = false) => {
+/** 把当前账号配置（API Key / 模型 / 对话偏好）加密保存到云端，返回是否成功 */
+export const persistCloudConfig = async (force = false): Promise<boolean> => {
   const state = useSettings.getState()
   const token = state.accountToken
-  if (!token || !activeUserId || token !== state.accountToken) {
-    return
+  if (!token || !activeUserId) {
+    return false
   }
   const payload = collectCloudConfig()
   const serialized = JSON.stringify(payload)
   if (!force && serialized === lastSavedConfig) {
-    return
+    return true
   }
   const gen = generation
   try {
@@ -77,21 +77,23 @@ export const persistCloudConfig = async (force = false) => {
     if (gen === generation) {
       lastSavedConfig = serialized
     }
+    return true
   } catch (error) {
     if (error instanceof AuthExpiredError) {
-      return
+      return false
     }
-    // 保存失败不打断界面，下一次修改会重试
+    // 保存失败不打断界面，交由调用方提示或在下一次修改时重试
+    return false
   }
 }
 
-/** 立即落盘当前待保存的配置（API Key 校验通过后调用） */
-export const flushCloudConfigSave = async () => {
+/** 立即落盘当前待保存的配置（API Key 校验 / 模型提供商保存后调用），返回是否成功 */
+export const flushCloudConfigSave = async (): Promise<boolean> => {
   if (saveTimer) {
     clearTimeout(saveTimer)
     saveTimer = null
   }
-  await persistCloudConfig(true)
+  return persistCloudConfig(true)
 }
 
 const startAutoSave = () => {

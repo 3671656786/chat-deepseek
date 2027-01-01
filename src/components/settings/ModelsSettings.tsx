@@ -80,6 +80,7 @@ export const ModelsSettings = () => {
     } : emptyDraft()
   })
   const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [fetchingModels, setFetchingModels] = useState(false)
   const [fetchError, setFetchError] = useState('')
@@ -257,7 +258,10 @@ export const ModelsSettings = () => {
     setDraft((prev) => ({ ...prev, models: prev.models.filter((m) => m !== model) }))
   }
 
-  const save = () => {
+  const save = async () => {
+    if (saving) {
+      return
+    }
     const id = draft.id.trim() || catalogId
     const name = draft.name.trim() || id
     const baseUrl = draft.baseUrl.trim()
@@ -288,13 +292,22 @@ export const ModelsSettings = () => {
     const nextActiveModel = current.models.includes(activeModel)
       ? activeModel
       : (current.id === id ? models[0] : current.models[0] || models[0])
-    setProviders(nextProviders, current.id, nextActiveModel)
-    void flushCloudConfigSave()
-    closePicker()
-    setFetchError('')
-    setDraft(emptyDraft())
-    setEditing(false)
+    setSaving(true)
     setError('')
+    try {
+      setProviders(nextProviders, current.id, nextActiveModel)
+      const saved = await flushCloudConfigSave()
+      if (!saved) {
+        setError(t('providerSaveFailed'))
+        return
+      }
+      closePicker()
+      setFetchError('')
+      setDraft(emptyDraft())
+      setEditing(false)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const removeProvider = (id: string) => {
@@ -491,8 +504,8 @@ export const ModelsSettings = () => {
             >
               {t('cancel')}
             </Button>
-            <Button variant="primary" size="s" onClick={save}>
-              {t(editing ? 'saveChanges' : 'apply')}
+            <Button variant="primary" size="s" disabled={saving} onClick={() => void save()}>
+              {t(saving ? 'saving' : editing ? 'saveChanges' : 'apply')}
             </Button>
           </div>
         </div>

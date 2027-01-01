@@ -77,8 +77,19 @@ const resolveProvider = (req, userId, overrideKey = '') => {
   const cloud = getCloudConfig(userId) || {}
   const providers = Array.isArray(cloud.providers) ? cloud.providers : []
   const requestedId = String(req.headers['x-provider-id'] || '').trim()
+  const requestedProvider = requestedId ? providers.find((p) => p.id === requestedId) : undefined
+  if (
+    requestedId &&
+    !requestedProvider &&
+    !(requestedId === 'deepseek' && providers.length === 0)
+  ) {
+    const err = new Error('模型提供商配置尚未同步，请稍后重试或在设置中重新保存')
+    err.status = 409
+    err.code = 'PROVIDER_NOT_SYNCED'
+    throw err
+  }
   const selected =
-    providers.find((p) => p.id === requestedId) ||
+    requestedProvider ||
     providers.find((p) => p.id === cloud.activeProviderId) ||
     providers[0]
   const base = {
@@ -102,6 +113,8 @@ const resolveProvider = (req, userId, overrideKey = '') => {
   const tpl = getTemplate(base.template)
   return {
     ...base,
+    // 请求体缺省时的模型兜底：优先当前提供商的模型列表 / 账号当前模型
+    model: selected?.models?.[0] || cloud.activeModel || config.defaultProvider.model,
     protocol: base.protocol || tpl?.protocol || 'anthropic',
     baseUrl: (base.baseUrl || tpl?.baseUrl || 'https://api.deepseek.com').replace(/\/+$/, ''),
     messagesPath: base.messagesPath || tpl?.messagesPath || (base.protocol === 'openai' ? '/chat/completions' : '/anthropic/v1/messages'),
@@ -227,7 +240,7 @@ const handleGateway = async (req, res, pathname) => {
             ? { 'anthropic-beta': 'files-api-2025-04-14' }
             : {}),
       }),
-      body: JSON.stringify({ ...body, stream: true }),
+      body: JSON.stringify({ ...body, model: body.model || provider.model, stream: true }),
       signal: req.signal,
     })
     await relayResponse(res, upstream)

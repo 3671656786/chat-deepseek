@@ -7,7 +7,6 @@ import { createShare, shareUrl } from '../../services/share.js'
 import { useSettings } from '../../services/settings.js'
 import { IconPanelLeftOutline16, IconSearchOutline16, IconSettingsOutline16, NewChatIcon } from '../base/icons.js'
 import { openSearch } from '../search/conversationSearchState.js'
-import { setSiderCollapsed } from '../../services/settings.js'
 import { groupSessions } from '../../services/chat/sessionGroups.js'
 import { newChat, removeSession, useChatStore } from '../../services/chat/store.js'
 import type { SessionSummary } from '../../services/chat/types.js'
@@ -102,13 +101,15 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
               openSearch({ top: rect.bottom, left: rect.left - 260 })
             }}
           />
-          <IconButton
-            size="m"
-            icon={<IconPanelLeftOutline16 />}
-            tooltip={t('collapseSiderbarButton')}
-            tooltipPlacement="bottom"
-            onClick={() => (mobile ? closeMobileSider() : setSiderCollapsed(true))}
-          />
+          {mobile ? (
+            <IconButton
+              size="m"
+              icon={<IconPanelLeftOutline16 />}
+              tooltip={t('collapseSiderbarButton')}
+              tooltipPlacement="bottom"
+              onClick={closeMobileSider}
+            />
+          ) : null}
         </div>
       </div>
       <button
