@@ -29,7 +29,7 @@ const useMathHtml = (input: string, isInline: boolean): MathHtmlResult => {
   }, [])
 
   return useMemo((): MathHtmlResult => {
-    if (!katex) {
+    if (!katex || input.length > 2000) {
       return { html: input, renderMode: 'fallback' }
     }
     try {

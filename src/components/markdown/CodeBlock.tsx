@@ -1,4 +1,11 @@
 import { useTranslate } from '../../i18n/index.js'
+
+/** 超过该长度不再同步高亮（Prism 对超长代码会阻塞主线程） */
+const HIGHLIGHT_LIMIT = 30000
+/** 超过该长度默认折叠，避免长代码块撑爆 DOM */
+const COLLAPSE_LIMIT = 8000
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'))
 import { memo, useEffect, useMemo, useReducer, useState } from 'react'
 import Prism from 'prismjs'
 import {
@@ -80,7 +87,9 @@ export const CodeBlock = memo(function CodeBlock({
   loading?: boolean
 }) {
   const isMermaid = infostring.toLowerCase() === 'mermaid'
+  const t = useTranslate()
   const [showDiagram, setShowDiagram] = useState(true)
+  const [expanded, setExpanded] = useState(false)
   // 语言包注册在全局 Prism 上，每次渲染直接判断；加载完成后触发一次重渲染
   const rerender = useReducer((n: number) => n + 1, 0)[1]
   const lang = getHighlightLang(infostring)
@@ -99,10 +108,15 @@ export const CodeBlock = memo(function CodeBlock({
       unmounted = true
     }
   }, [lang, loaded, rerender])
+  const collapsed = !loading && !isMermaid && code.length > COLLAPSE_LIMIT && !expanded
+  const displayCode = collapsed ? code.slice(0, 4000) : code
+  const canHighlight = displayCode.length <= (loading ? 6000 : HIGHLIGHT_LIMIT)
   const renderedHtml = useMemo(() => {
     const name = lang !== null && loaded ? lang : 'plaintext'
-    return Prism.highlight(code, Prism.languages[name], name)
-  }, [code, lang, loaded])
+    return canHighlight
+      ? Prism.highlight(displayCode, Prism.languages[name], name)
+      : escapeHtml(displayCode)
+  }, [displayCode, lang, loaded, canHighlight])
   return (
     <div className="md-code-block">
       <div className="md-code-block-banner">
@@ -118,6 +132,15 @@ export const CodeBlock = memo(function CodeBlock({
       ) : (
         <pre dangerouslySetInnerHTML={{ __html: renderedHtml }}></pre>
       )}
+      {collapsed ? (
+        <button
+          type="button"
+          className={styles.expandButton}
+          onClick={() => setExpanded(true)}
+        >
+          {t('codeBlockExpand')}
+        </button>
+      ) : null}
     </div>
   )
 })

@@ -166,7 +166,11 @@ const handleGateway = async (req, res, pathname) => {
       headers: authHeaders(provider, {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
-        ...(provider.beta ? { 'anthropic-beta': 'files-api-2025-04-14' } : {}),
+        ...(req.headers['anthropic-beta']
+          ? { 'anthropic-beta': req.headers['anthropic-beta'] }
+          : provider.beta
+            ? { 'anthropic-beta': 'files-api-2025-04-14' }
+            : {}),
       }),
       body: JSON.stringify({ ...body, stream: true }),
       signal: req.signal,

@@ -6,6 +6,8 @@ import type { FileAttachment } from '../../services/chat/types.js'
 import { IconPhotoErrorFill20, IconRefreshOutline16 } from '../base/icons.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { FileCard } from '../files/FileCard.js'
+import { FilePreviewModal } from '../files/FilePreviewModal.js'
+import { getFileViewType } from '../../services/attachments.js'
 import { useFileView } from '../files/useFileView.js'
 import styles from './MessageFile.module.css'
 
@@ -34,8 +36,9 @@ export const MessageFile = ({
   onRetry: (() => void) | null
 }) => {
   const t = useTranslate()
-  const { image, url, link } = useFileView(file.id, file.name)
+  const { image, url } = useFileView(file.id, file.name)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const upload = useUploadState(file)
   const uploading = upload?.status === 'uploading'
   const failed = upload?.status === 'error'
@@ -44,7 +47,7 @@ export const MessageFile = ({
 
   const retry = retryable ? onRetry : null
 
-  if (image && url !== null) {
+  if (image && url != null) {
     const preview = url ? (
       failedUrl === url ? (
         <span className={styles.failedIcon} role="img" aria-label={file.name}>
@@ -112,25 +115,49 @@ export const MessageFile = ({
       )
     }
 
-    // 正常态：链接到原件
-    return link ? (
-      <a className={clsx(styles.image, styles.imageThumb)} {...link} title={file.name}>
-        {preview}
-      </a>
+    // 正常态：点击打开内嵌预览
+    return url ? (
+      <>
+        <button
+          type="button"
+          className={clsx(styles.image, styles.imageThumb)}
+          title={t('filePreview')}
+          onClick={() => setPreviewOpen(true)}
+        >
+          {preview}
+        </button>
+        {previewOpen ? (
+          <FilePreviewModal
+            name={file.name}
+            url={url}
+            type={getFileViewType(file.name)}
+            onClose={() => setPreviewOpen(false)}
+          />
+        ) : null}
+      </>
     ) : (
-      // 原件还没加载出来（极短暂）
       <div className={styles.image} />
     )
   }
 
   return (
+    <>
     <FileCard
       name={file.name}
       size={file.size}
       status={uploading ? 'uploading' : failed ? 'error' : 'done'}
       error={errorText}
       onRetry={retry ?? undefined}
-      link={link}
+      onPreview={url != null && status !== 'uploading' && !failed ? () => setPreviewOpen(true) : undefined}
     />
+    {previewOpen && url != null ? (
+      <FilePreviewModal
+        name={file.name}
+        url={url}
+        type={getFileViewType(file.name)}
+        onClose={() => setPreviewOpen(false)}
+      />
+    ) : null}
+    </>
   )
 }

@@ -19,6 +19,7 @@ export const FileCard = ({
   onRetry,
   onRemove,
   link,
+  onPreview,
 }: {
   name: string
   size: number
@@ -27,6 +28,7 @@ export const FileCard = ({
   onRetry?: () => void
   onRemove?: () => void
   link?: AnchorHTMLAttributes<HTMLAnchorElement>
+  onPreview?: () => void
 }) => {
   const t = useTranslate()
   const ext = getExtension(name)
@@ -42,7 +44,7 @@ export const FileCard = ({
     }
     description = error ?? t('uploadFileStatusFailed')
   }
-  const onClick = status === 'error' ? onRetry : undefined
+  const onClick = status === 'error' ? onRetry : onPreview
   const fileLink = status === 'done' ? link : undefined
   return (
     <div
@@ -50,7 +52,7 @@ export const FileCard = ({
         styles.card,
         onRemove && styles.editable,
         status === 'error' && (onRemove || onRetry) && styles.failed,
-        (onClick || fileLink) && styles.clickable
+        (onClick || (!onPreview && fileLink)) && styles.clickable
       )}
       title={
         status === 'error'
@@ -66,7 +68,7 @@ export const FileCard = ({
         <div className={styles.caption}>{name}</div>
         <div className={styles.subCaption}>{description}</div>
       </div>
-      {fileLink && <a {...fileLink} aria-label={name} />}
+      {!onPreview && fileLink ? <a {...fileLink} aria-label={name} /> : null}
       {onRemove ? (
         <button
           type="button"
