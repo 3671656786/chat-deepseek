@@ -103,9 +103,9 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 - **账号与云端保存**：设置 →「账号与云端」注册/登录后可使用云端保存。后端已提供注册、登录（JWT）、`/api/cloud/*` 鉴权接口骨架，账号存于 `server/data/users.json`（已 gitignore）。
 - **ParseFlow 登录与云端保存（已实现）**：在 `AUTH_MODE=parseflow` 下，账号与云端保存均对接 [ParseFlow](https://api.xiaoqirui.top/)：前往该站注册账号并在管理后台「外部应用」创建机密客户端，把签发的 `client_id` / `client_secret` 填入本地 `.env`（见 [.env.example](.env.example) 与 [配置示例](examples/parseflow-env.md)）。`client_secret` 只存服务端，绝不入库或进前端。
   - 切换 PF 模式后**不再支持本地注册**（`/api/auth/register` 返回 403，前端隐藏「注册」按钮，须先前往 PF 注册并绑定）；账号密码登录转发 PF，另支持**设备授权免密登录**（展示 `user_code` → 用户在 PF 用户中心确认 → 自动换取凭据与 `apiKey`）。
-  - 云端会话保存在**本站服务器** `server/data/users/homes/<userId>/cloud/chat-deepseek/<YYYY-MM>/`（物理与身份隔离，与 `users.json`、`.secret`、`shares.json` 完全分离；统一 `schemaVersion: 1` 格式，上限 10MB/号），PF 仅负责账号鉴权；另支持将 API Key 与自定义模型配置 AES-256-GCM 加密保存在云端以便跨设备自动恢复；每次上传校验 token（结果缓存 60 秒，失败即 401 拒绝并提示重登）。
+  - 云端会话保存在**本站服务器** `server/data/users/homes/<userId>/cloud/chat-deepseek/<YYYY-MM>/`（物理与身份隔离，与 `users.json`、`.secret`、`shares.json` 完全分离；统一 `schemaVersion: 1` 格式，上限 50MB/号），PF 仅负责账号鉴权；另支持将 API Key 与自定义模型配置 AES-256-GCM 加密保存在云端以便跨设备自动恢复；每次上传校验 token（结果缓存 60 秒，失败即 401 拒绝并提示重登）。
   - 支持**用量明细**（仿官方弹窗，展示总金额与缓存命中/未命中/输出单价、用量、金额）与**对话分享**（右上角或最后一条消息操作区点击分享 → 生成 `/share/<id>` 官方风格分享页，访客可输入消息**导入该对话并接着聊**；设置 →「账号与云端」可查看已分享对话并取消分享；分享存 `server/data/shares.json`，每用户最多 10 个活跃分享，7 天过期）。
-  - 附件点击可**内嵌预览**（文本/PDF/图片）并下载；左上角提供**历史对话搜索**浮层（最近会话、标题过滤、键盘上下选择），AI 流式输出时上滑可点击**回到最新消息**按钮；云端存储容量精确到 0.01 MB（上限 10MB/号，含对话与云端配置，界面分别标明对话/数据占用）。
+  - 附件点击可**内嵌预览**（文本/PDF/图片）并下载；左上角提供**历史对话搜索**浮层（最近会话、标题过滤、键盘上下选择），AI 流式输出时上滑可点击**回到最新消息**按钮；云端存储容量精确到 0.01 MB（上限 50MB/号，含对话与云端配置，界面分别标明对话/数据占用）。
   - 默认 `AUTH_MODE=local` 保持本地账号模式；未配置 PF 时 `/api/cloud/*` 返回 `501 CLOUD_NOT_CONFIGURED`。
   - 验收：`node scripts/test-pf-integration.mjs`。完整协议见 [CLOUD_INTEGRATION.md](CLOUD_INTEGRATION.md)。
 

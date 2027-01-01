@@ -12,12 +12,12 @@ import { DATA_DIR } from './config.mjs'
  *   与 users.json / .secret / shares.json / 日志等平台数据完全分离
  * 身份隔离：userId 由服务端从 Token 解析，调用方无法跨用户读写
  * 应用隔离：ns 自带应用标识 chat-deepseek
- * 配额：10MB / 用户，超限拒绝；写操作按用户串行 + 临时文件原子替换
+ * 配额：50MB / 用户，超限拒绝；写操作按用户串行 + 临时文件原子替换
  */
 const HOMES_ROOT = join(DATA_DIR, 'users', 'homes')
 const NS = 'chat-deepseek'
 const CONFIGS_FILE = join(DATA_DIR, 'cloud-configs.json')
-/** 云端加密配置（API Key / 自定义模型）也计入 10MB 总配额 */
+/** 云端加密配置（API Key / 自定义模型）也计入 50MB 总配额 */
 const configBytes = (userId) => {
   try {
     const map = JSON.parse(readFileSync(CONFIGS_FILE, 'utf8'))
@@ -27,7 +27,7 @@ const configBytes = (userId) => {
     return 0
   }
 }
-const LIMIT_BYTES = 10 * 1024 * 1024
+const LIMIT_BYTES = 50 * 1024 * 1024
 const KEY_RE = /^[A-Za-z0-9_-]{1,120}$/
 const USER_RE = /^[A-Za-z0-9_-]{1,128}$/
 
@@ -129,7 +129,7 @@ export const createLocalCloudStore = () => ({
     return {
       usedBytes,
       usedMB,
-      limitMB: 10,
+      limitMB: 50,
       percent: Math.min(100, Math.round((usedBytes / LIMIT_BYTES) * 10000) / 100),
       count: files.length,
     }
@@ -173,7 +173,7 @@ export const createLocalCloudStore = () => ({
           .filter((f) => f.path !== target)
           .reduce((sum, f) => sum + f.size, 0) + configBytes(userId)
         if (usedBytes + Buffer.byteLength(payload) > LIMIT_BYTES) {
-          const err = new Error('云端存储已达 10MB 上限，请删除旧会话后再保存')
+          const err = new Error('云端存储已达 50MB 上限，请删除旧会话后再保存')
           err.status = 413
           throw err
         }

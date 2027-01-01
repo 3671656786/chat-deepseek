@@ -227,7 +227,7 @@ export const en = {
   cloudSyncEnabledShort: 'Cloud sync on',
   cloudSyncSyncNow: 'Sync now',
   cloudSyncSyncing: 'Syncing…',
-  cloudSyncPfDescription: 'Sessions are stored on this server in canonical format (10MB/user), usable across models',
+  cloudSyncPfDescription: 'Sessions are stored on this server in canonical format (50MB/user), usable across models',
   accountPfPasswordLogin: 'Or sign in directly with your ParseFlow username and password',
   cloudStorageUsage: 'Cloud storage: {used} MB / {limit} MB',
   modelSafety: 'Model safety check',

@@ -38,7 +38,7 @@ try {
   const usage = await req('/api/cloud/usage', 'GET', null, token)
   assert.ok(usage.json.dataBytes > 0 && usage.json.usedBytes >= usage.json.dataBytes,
     '云端配置计入总容量并单独返回 dataBytes')
-  assert.ok(usage.json.limitMB === 10, '总容量上限仍为 10MB')
+  assert.ok(usage.json.limitMB === 50, '总容量上限仍为 50MB')
   assert.equal((await req('/api/cloud/config', 'DELETE', null, token)).status, 200)
   assert.equal((await req('/api/cloud/config', 'GET', null, token)).json.config, null, '删除后配置清空')
   assert.equal((await req('/api/cloud/usage', 'GET', null, token)).json.dataBytes, 0, '删除后数据占用归零')

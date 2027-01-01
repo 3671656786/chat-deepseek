@@ -103,7 +103,7 @@ export const fetchCloudUsage = async (token: string): Promise<CloudUsage> => {
   return {
     usedBytes: num(data.usedBytes),
     usedMB: num(data.usedMB),
-    limitMB: num(data.limitMB, 10),
+    limitMB: num(data.limitMB, 50),
     percent: num(data.percent),
     count: num(data.count),
     sessionsBytes: num(data.sessionsBytes),

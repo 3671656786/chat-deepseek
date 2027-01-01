@@ -305,15 +305,15 @@ const handleApi = async (req, res, pathname) => {
         return
       }
     }
-    // 云端已用容量：对话 + 云端配置（API Key/模型）合计 10MB/号
+    // 云端已用容量：对话 + 云端配置（API Key/模型）合计 50MB/号
     if (pathname === '/api/cloud/usage' && req.method === 'GET') {
       const dataBytes = getCloudConfigBytes(userId)
       const store = getCloudStore()
       const sessionUsage = typeof store?.usage === 'function'
         ? await store.usage({ userId })
-        : { usedBytes: 0, count: 0, limitMB: 10 }
+        : { usedBytes: 0, count: 0, limitMB: 50 }
       const usedBytes = sessionUsage.usedBytes + dataBytes
-      const limitMB = sessionUsage.limitMB || 10
+      const limitMB = sessionUsage.limitMB || 50
       sendJson(res, 200, {
         ...sessionUsage,
         usedBytes,

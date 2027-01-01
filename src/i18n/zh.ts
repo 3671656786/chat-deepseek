@@ -218,7 +218,7 @@ export const zh = {
   cloudSyncEnabledShort: '已开启云端保存',
   cloudSyncSyncNow: '立即同步',
   cloudSyncSyncing: '同步中…',
-  cloudSyncPfDescription: '会话以统一格式保存在本站服务器（上限 10MB/号），支持跨模型继续对话',
+  cloudSyncPfDescription: '会话以统一格式保存在本站服务器（上限 50MB/号），支持跨模型继续对话',
   accountPfPasswordLogin: '或使用 ParseFlow 账号密码直接登录',
   cloudStorageUsage: '云端存储：{used} MB / {limit} MB',
   modelSafety: '模型安全校验',

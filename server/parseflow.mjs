@@ -182,7 +182,7 @@ export const createCloudStore = () => ({
     }
     const keys = json.data?.keys || []
     const usedBytes = keys.reduce((sum, k) => sum + (Number(k.size) || 0), 0)
-    const limitMB = 100
+    const limitMB = 50
     const usedMB = Math.round((usedBytes / 1024 / 1024) * 100) / 100
     return {
       usedBytes,
