@@ -249,6 +249,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .collapsedToggles .toggleLabel {
@@ -328,5 +329,71 @@
   &.disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+}
+
+/* 窄屏手机：功能行图标化，避免与模型胶囊、麦克风、发送按钮重叠 */
+@media not all and (min-width: 440px) {
+  .functionRow {
+    gap: 4px;
+    padding: 10px;
+  }
+
+  .toggles {
+    flex: 0 0 auto;
+    gap: 4px;
+    overflow: visible;
+  }
+
+  .toggle {
+    height: 32px;
+    padding: 0 8px;
+  }
+
+  .toggleLabel {
+    display: none;
+  }
+
+  .right {
+    gap: 2px;
+  }
+
+  .sendButton {
+    margin-left: 2px;
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* 窄屏手机：功能行图标化，避免与模型胶囊、麦克风、发送按钮重叠 */
+@media not all and (min-width: 440px) {
+  .functionRow {
+    gap: 4px;
+    padding: 10px;
+  }
+
+  .toggles {
+    flex: 0 0 auto;
+    gap: 4px;
+    overflow: visible;
+  }
+
+  .toggle {
+    height: 32px;
+    padding: 0 8px;
+  }
+
+  .toggleLabel {
+    display: none;
+  }
+
+  .right {
+    gap: 2px;
+  }
+
+  .sendButton {
+    margin-left: 2px;
+    width: 32px;
+    height: 32px;
   }
 }

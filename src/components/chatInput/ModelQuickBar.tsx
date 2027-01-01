@@ -63,6 +63,11 @@ export const ModelPickerChip = () => {
   }, [open])
 
   const display = modelDisplay(activeModel)
+  const shortLabels: Record<string, string> = {
+    'deepseek-flash': 'V4.1-Flash',
+    'deepseek-v4-pro': 'V4-Pro',
+  }
+  const chipLabel = isMobile ? (shortLabels[activeModel] || display.label) : display.label
 
   const popoverStyle = isMobile || !anchor
     ? undefined
@@ -89,7 +94,7 @@ export const ModelPickerChip = () => {
           setOpen(true)
         }}
       >
-        <span className={styles.chipValue}>{display.label}</span>
+        <span className={styles.chipValue}>{chipLabel}</span>
         {display.badge ? <span className={styles.badge}>{display.badge}</span> : null}
         <span className={styles.chevron}>›</span>
       </button>

@@ -63,7 +63,19 @@ export const ModelsSettings = () => {
   const activeModel = useSettings((state) => state.activeModel)
   const [tab, setTab] = useState<'catalog' | 'custom'>('catalog')
   const [catalogId, setCatalogId] = useState('openai')
-  const [draft, setDraft] = useState<Draft>(emptyDraft)
+  const [draft, setDraft] = useState<Draft>(() => {
+    const c = CATALOG_MAP.get('openai')
+    const existing = providers.find((p) => p.id === 'openai')
+    return c ? {
+      id: 'openai',
+      name: existing?.name || c.name,
+      protocol: existing?.protocol || c.protocol,
+      baseUrl: existing?.baseUrl || c.baseUrl,
+      apiKey: existing?.apiKey || '',
+      models: existing?.models?.length ? existing.models : c.models,
+      modelInput: '',
+    } : emptyDraft()
+  })
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState('')
 
@@ -145,7 +157,11 @@ export const ModelsSettings = () => {
     const nextProviders = idx >= 0
       ? providers.map((p, i) => (i === idx ? next : p))
       : [...providers, next]
-    setProviders(nextProviders, activeProviderId, activeModel)
+    const current = nextProviders.find((p) => p.id === activeProviderId) || nextProviders[0]
+    const nextActiveModel = current.models.includes(activeModel)
+      ? activeModel
+      : (current.id === id ? models[0] : current.models[0] || models[0])
+    setProviders(nextProviders, current.id, nextActiveModel)
     setDraft(emptyDraft())
     setEditing(false)
     setError('')
@@ -171,7 +187,9 @@ export const ModelsSettings = () => {
           <div className={styles.modelCardInfo}>
             <span className={styles.modelCardName}>{p.name}</span>
             <span className={styles.modelCardDot} title={p.apiKey ? t('credentialConfigured') : t('credentialMissing')} />
-            <span className={styles.modelCardCount}>{p.models.length} {t('modelCount')}</span>
+            <span className={styles.modelCardCount}>
+              {p.models.length} {t('modelCount')} · {p.apiKey ? t('credentialConfigured') : t('credentialMissing')}
+            </span>
           </div>
           <div className={styles.modelCardActions}>
             <Button variant="outlined" size="s" onClick={() => startEdit(p)}>
@@ -226,6 +244,7 @@ export const ModelsSettings = () => {
             ) : (
               <input
                 className={styles.fieldInput}
+                autoComplete="off"
                 value={draft.id}
                 placeholder="acme-gateway"
                 onChange={(e) => setDraft({ ...draft, id: e.target.value })}
@@ -237,6 +256,7 @@ export const ModelsSettings = () => {
             <input
               id="model-display-name"
               className={styles.fieldInput}
+              autoComplete="off"
               value={draft.name}
               placeholder={t('displayName')}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -260,6 +280,8 @@ export const ModelsSettings = () => {
               <input
                 id="model-base-url"
                 className={styles.fieldInput}
+                autoComplete="off"
+                spellCheck={false}
                 value={draft.baseUrl}
                 placeholder="https://gateway.example/v1"
                 onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
@@ -272,6 +294,7 @@ export const ModelsSettings = () => {
               id="model-api-key"
               type="password"
               className={styles.fieldInput}
+              autoComplete="new-password"
               value={draft.apiKey}
               placeholder={t('keyPlaceholder')}
               onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
@@ -289,6 +312,7 @@ export const ModelsSettings = () => {
             <div className={styles.modelAddRow}>
               <input
                 className={styles.fieldInput}
+                autoComplete="off"
                 value={draft.modelInput}
                 placeholder="deepseek-flash"
                 onChange={(e) => setDraft({ ...draft, modelInput: e.target.value })}
@@ -310,7 +334,7 @@ export const ModelsSettings = () => {
               {t('cancel')}
             </Button>
             <Button variant="primary" size="s" onClick={save}>
-              {t('apply')}
+              {t(editing ? 'saveChanges' : 'apply')}
             </Button>
           </div>
         </div>

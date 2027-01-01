@@ -197,3 +197,19 @@
     max-height: min(420px, calc(100dvh - 220px));
   }
 }
+
+@media not all and (min-width: 440px) {
+  .chip {
+    max-width: 128px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+}
+
+@media not all and (min-width: 440px) {
+  .chip {
+    max-width: 128px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+}

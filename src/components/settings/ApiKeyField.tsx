@@ -26,10 +26,10 @@ export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
   return (
     <div className={styles.cell}>
       <div className={styles.apiKey}>
-        <div className={styles.label}>{t('apiKeyStart')}</div>
+        <div className={styles.label}>{t(apiKey && !editing ? 'apiKeyConfigured' : 'apiKeyStart')}</div>
         {apiKey && !editing ? (
           <div className={styles.apiKeySaved}>
-            <span className={styles.apiKeyMask}>{'*'.repeat(apiKey.length)}</span>
+            <span className={styles.apiKeyMask}>{'*'.repeat(20)}</span>
             <IconButton
               tone="primary"
               icon={<IconEditOutline16 />}
@@ -37,7 +37,9 @@ export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
               onClick={() => setEditing(true)}
             />
           </div>
-        ) : (
+        ) : null}
+        {apiKey && !editing ? <div className={styles.fieldHint}>{t('apiKeyHint')}</div> : null}
+        {!apiKey || editing ? (
           <div className={styles.apiKeyInput}>
             <input
               type="password"
@@ -76,7 +78,7 @@ export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
               </>
             ) : null}
           </div>
-        )}
+        ) : null}
         {showInput && form.error ? <div className={styles.error}>{form.error}</div> : null}
       </div>
     </div>
