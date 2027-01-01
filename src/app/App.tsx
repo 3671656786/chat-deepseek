@@ -23,6 +23,7 @@ import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
 import { AUTH_EXPIRED_EVENT } from '../services/account.js'
 import { bindCloudSync } from '../services/chat/cloudSyncScheduler.js'
+import { useCloudSyncState } from '../services/chat/cloudSyncState.js'
 import { Button } from '../components/base/Button.js'
 import { setDraftText } from '../services/chat/drafts.js'
 import { sendMessage } from '../services/chat/store.js'
@@ -76,6 +77,7 @@ const MainApp = () => {
 
   const accountToken = useSettings((state) => state.accountToken)
   const cloudSync = useSettings((state) => state.cloudSync)
+  const syncingCloud = useCloudSyncState((state) => state.syncing)
   useEffect(() => {
     if (!accountToken || !cloudSync) {
       return
@@ -180,6 +182,12 @@ const MainApp = () => {
         </main>
         <SearchPanel />
       </div>
+      {syncingCloud ? (
+        <div className={styles.cloudSyncBanner} role="status">
+          <span className={styles.cloudSyncSpinner} />
+          {t('cloudSyncInProgress')}
+        </div>
+      ) : null}
       <SettingsDialog />
       <ConversationSearch />
       <Toast />

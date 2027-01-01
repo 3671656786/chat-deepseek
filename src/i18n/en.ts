@@ -226,6 +226,8 @@ export const en = {
   cloudSyncEnabled: 'Cloud sync enabled; conversations now sync to the server',
   cloudSyncEnabledShort: 'Cloud sync on',
   cloudSyncSyncNow: 'Sync now',
+  cloudSyncInProgress: 'Syncing data…',
+  cloudSyncDisable: 'Turn off sync',
   cloudSyncSyncing: 'Syncing…',
   cloudSyncPfDescription: 'Sessions are stored on this server in canonical format (50MB/user), usable across models',
   accountPfPasswordLogin: 'Or sign in directly with your ParseFlow username and password',

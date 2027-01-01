@@ -66,3 +66,36 @@
     }
   }
 }
+
+.cloudSyncBanner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+  transform: translateX(-50%);
+}
+
+.cloudSyncSpinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--dsw-alias-border-l2);
+  border-top-color: var(--dsw-alias-brand-primary);
+  border-radius: 50%;
+  animation: cloudSyncSpin 0.8s linear infinite;
+}
+
+@keyframes cloudSyncSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}

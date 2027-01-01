@@ -3,6 +3,7 @@ import { useTranslate } from '../../i18n/index.js'
 import {
   fetchAuthConfig,
   fetchCloudConfig,
+  fetchCloudSessions,
   saveCloudConfig,
   deleteCloudConfig,
   fetchCloudUsage,
@@ -24,6 +25,7 @@ import {
 import { syncCloudSessions } from '../../services/chat/cloudSync.js'
 import { pullAndApplyCloudSessions } from '../../services/chat/cloudSyncScheduler.js'
 import { useChatStore } from '../../services/chat/store.js'
+import { dismissAutoSync, isAutoSyncDismissed, setCloudSyncing, useCloudSyncState } from '../../services/chat/cloudSyncState.js'
 import { ShareManage } from './ShareManage.js'
 import { Button } from '../base/Button.js'
 import { showToast } from '../base/toastState.js'
@@ -44,10 +46,10 @@ export const AccountSettings = () => {
   const [device, setDevice] = useState<DeviceStart | null>(null)
   const [deviceError, setDeviceError] = useState('')
   const [usage, setUsage] = useState<CloudUsage | null>(null)
-  const syncedTokenRef = useRef<string | null>(null)
-  const restoredTokenRef = useRef<string | null>(null)
+  const autoSyncTokenRef = useRef<string | null>(null)
   const [cloudConfigSaved, setCloudConfigSaved] = useState(false)
   const [savingConfig, setSavingConfig] = useState(false)
+  const syncing = useCloudSyncState((state) => state.syncing)
 
   useEffect(() => {
     void fetchAuthConfig().then(setConfig).catch(() => setConfig(null))
@@ -171,33 +173,42 @@ export const AccountSettings = () => {
     }
   }
 
-  // 登录后自动检测并恢复云端配置（仅首次登录该账号）
+  // 新设备登录：云端有数据时自动开启同步并导入配置与会话；用户手动关闭过则不自动开启
   useEffect(() => {
-    if (!token || config?.parseflowEnabled !== true || restoredTokenRef.current === token) {
+    if (!token || config?.parseflowEnabled !== true || autoSyncTokenRef.current === token) {
       return
     }
-    restoredTokenRef.current = token
-    void fetchCloudConfig(token)
-      .then((remote) => {
-        if (remote) {
-          applyCloudConfig(remote)
+    autoSyncTokenRef.current = token
+    if (isAutoSyncDismissed(user?.id)) {
+      return
+    }
+    void (async () => {
+      try {
+        const [remoteConfig, remoteSessions] = await Promise.all([
+          fetchCloudConfig(token),
+          fetchCloudSessions(token),
+        ])
+        const hasData = Boolean(remoteConfig) ||
+          (Array.isArray(remoteSessions.sessions) && remoteSessions.sessions.length > 0)
+        if (!hasData) {
+          return
+        }
+        setCloudSyncing(true)
+        if (remoteConfig) {
+          applyCloudConfig(remoteConfig)
           setCloudConfigSaved(true)
         }
-      })
-      .catch(() => {})
-  }, [token, config?.parseflowEnabled])
-
-  // 已开启云端保存的账号登录/升级后自动补传历史会话，并拉取其他设备的新会话
-  useEffect(() => {
-    if (!token || !cloudSync || config?.parseflowEnabled !== true || syncedTokenRef.current === token) {
-      return
-    }
-    syncedTokenRef.current = token
-    void syncCloudSessions(token, useChatStore.getState().sessions)
-      .then(() => refreshUsage(token))
-      .then(() => pullAndApplyCloudSessions(token))
-      .catch(() => {})
-  }, [token, cloudSync, config?.parseflowEnabled, refreshUsage])
+        setCloudSync(true)
+        await syncCloudSessions(token, useChatStore.getState().sessions)
+        await pullAndApplyCloudSessions(token)
+        await refreshUsage(token)
+      } catch {
+        setCloudSync(false)
+      } finally {
+        setCloudSyncing(false)
+      }
+    })()
+  }, [token, user?.id, config?.parseflowEnabled, refreshUsage])
 
   useEffect(() => {
     if (!device) {
@@ -292,7 +303,6 @@ export const AccountSettings = () => {
     try {
       await syncCloudSessions(token, useChatStore.getState().sessions)
       setCloudSync(true)
-      syncedTokenRef.current = token
       await refreshUsage(token)
       void pullAndApplyCloudSessions(token)
       showToast({ key: 'cloudSyncEnabled' })
@@ -408,18 +418,13 @@ export const AccountSettings = () => {
   return (
     <div className={styles.accountPanel}>
       <div className={styles.fieldHint}>{t('accountSignedInAs', { username: user.username })}</div>
+      {syncing ? <div className={styles.usageText}>{t('cloudSyncInProgress')}</div> : null}
       {usage ? (
         <div className={styles.usagePanel}>
           <div className={styles.usageText}>
             {t('cloudStorageUsage', {
               used: usage.usedMB.toFixed(2),
               limit: usage.limitMB.toFixed(2),
-            })}
-          </div>
-          <div className={styles.usageText}>
-            {t('cloudStorageBreakdown', {
-              sessions: (usage.sessionsBytes / 1024 / 1024).toFixed(2),
-              data: (usage.dataBytes / 1024 / 1024).toFixed(2),
             })}
           </div>
           <div className={styles.usageText}>
@@ -449,6 +454,18 @@ export const AccountSettings = () => {
               onClick={() => void toggleCloudSync()}
             >
               {t(syncingCloud ? 'cloudSyncSyncing' : 'cloudSyncSyncNow')}
+            </Button>
+          ) : null}
+          {cloudSync ? (
+            <Button
+              variant="dangerOutlined"
+              size="s"
+              onClick={() => {
+                dismissAutoSync(user?.id)
+                setCloudSync(false)
+              }}
+            >
+              {t('cloudSyncDisable')}
             </Button>
           ) : null}
           <Button
