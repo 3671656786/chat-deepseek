@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
   setProviders,
@@ -6,7 +6,9 @@ import {
   type ModelProvider,
 } from '../../services/settings.js'
 import { flushCloudConfigSave } from '../../services/accountSession.js'
+import { fetchProviderModels, type DiscoveredModel } from '../../services/providerModels.js'
 import { Button } from '../base/Button.js'
+import { Modal } from '../base/Modal.js'
 import styles from './Settings.module.css'
 
 /** 内置第三方模型提供商目录（仿 deepseek-harness） */
@@ -79,9 +81,131 @@ export const ModelsSettings = () => {
   })
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState('')
+  const [fetchingModels, setFetchingModels] = useState(false)
+  const [fetchError, setFetchError] = useState('')
+  const [candidates, setCandidates] = useState<DiscoveredModel[] | null>(null)
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set())
+  const [candidateQuery, setCandidateQuery] = useState('')
+
+  const closePicker = () => {
+    setCandidates(null)
+    setFlipped(new Set())
+    setCandidateQuery('')
+  }
+
+  // 修改地址 / 协议 / 密钥后，上一条获取失败提示不再适用
+  useEffect(() => {
+    setFetchError('')
+  }, [draft.baseUrl, draft.protocol, draft.apiKey])
+
+  const candidateIds = useMemo(() => new Set((candidates ?? []).map((c) => c.id)), [candidates])
+  const pickedByDefault = (id: string) => draft.models.length === 0 || draft.models.includes(id)
+  const isPicked = (id: string) => pickedByDefault(id) !== flipped.has(id)
+  const visibleCandidates = useMemo(() => {
+    const query = candidateQuery.trim().toLowerCase()
+    if (!candidates) {
+      return []
+    }
+    if (!query) {
+      return candidates
+    }
+    return candidates.filter(
+      (c) => c.id.toLowerCase().includes(query) || c.name.toLowerCase().includes(query)
+    )
+  }, [candidates, candidateQuery])
+  const nextModels = useMemo(() => {
+    if (!candidates) {
+      return draft.models
+    }
+    const picked = (id: string) => {
+      const byDefault = draft.models.length === 0 || draft.models.includes(id)
+      return byDefault !== flipped.has(id)
+    }
+    const kept = draft.models.filter((id) => !candidateIds.has(id) || picked(id))
+    const keptSet = new Set(kept)
+    const added = candidates
+      .filter((c) => !keptSet.has(c.id) && picked(c.id))
+      .map((c) => c.id)
+    return [...kept, ...added]
+  }, [candidates, candidateIds, draft.models, flipped])
+  const allVisiblePicked = visibleCandidates.length > 0 &&
+    visibleCandidates.every((c) => isPicked(c.id))
+
+  const toggleCandidate = (id: string) => {
+    setFlipped((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+  }
+
+  const toggleAllVisible = () => {
+    const target = !allVisiblePicked
+    setFlipped((prev) => {
+      const next = new Set(prev)
+      for (const candidate of visibleCandidates) {
+        if (pickedByDefault(candidate.id) === target) {
+          next.delete(candidate.id)
+        } else {
+          next.add(candidate.id)
+        }
+      }
+      return next
+    })
+  }
+
+  const handleFetchModels = async () => {
+    if (fetchingModels) {
+      return
+    }
+    const baseUrl = draft.baseUrl.trim()
+    if (!baseUrl) {
+      setFetchError(t('modelFetchNeedsBaseUrl'))
+      return
+    }
+    setFetchingModels(true)
+    setFetchError('')
+    try {
+      const providerId = draft.id.trim()
+      const models = await fetchProviderModels({
+        providerId: providerId || undefined,
+        template: CATALOG_MAP.get(providerId)?.id,
+        protocol: draft.protocol,
+        baseUrl,
+        apiKey: draft.apiKey.trim() || undefined,
+      })
+      if (models.length === 0) {
+        setFetchError(t('modelFetchEmpty'))
+        return
+      }
+      setFlipped(new Set())
+      setCandidateQuery('')
+      setCandidates(models)
+    } catch (err) {
+      setFetchError(
+        t('modelFetchFailed', { message: err instanceof Error ? err.message : String(err) })
+      )
+    } finally {
+      setFetchingModels(false)
+    }
+  }
+
+  const adoptCandidates = () => {
+    if (nextModels.length === 0) {
+      return
+    }
+    setDraft((prev) => ({ ...prev, models: nextModels }))
+    closePicker()
+  }
 
   const selectCatalog = (id: string) => {
     setCatalogId(id)
+    setFetchError('')
+    closePicker()
     const c = CATALOG_MAP.get(id)
     if (!c) {
       return
@@ -103,6 +227,8 @@ export const ModelsSettings = () => {
   const startEdit = (p: ModelProvider) => {
     setEditing(true)
     setTab('custom')
+    setFetchError('')
+    closePicker()
     setDraft({
       id: p.id,
       name: p.name,
@@ -164,6 +290,8 @@ export const ModelsSettings = () => {
       : (current.id === id ? models[0] : current.models[0] || models[0])
     setProviders(nextProviders, current.id, nextActiveModel)
     void flushCloudConfigSave()
+    closePicker()
+    setFetchError('')
     setDraft(emptyDraft())
     setEditing(false)
     setError('')
@@ -225,6 +353,8 @@ export const ModelsSettings = () => {
             onClick={() => {
               setTab('custom')
               setEditing(false)
+              closePicker()
+              setFetchError('')
               setDraft(emptyDraft())
               setError('')
             }}
@@ -307,7 +437,18 @@ export const ModelsSettings = () => {
             />
           </div>
           <div className={styles.modelField}>
-            <label className={styles.fieldLabel}>{t('models')}</label>
+            <div className={styles.modelFieldHead}>
+              <label className={styles.fieldLabel}>{t('models')}</label>
+              <button
+                type="button"
+                className={styles.fetchModelsBtn}
+                disabled={fetchingModels || !draft.baseUrl.trim()}
+                title={!draft.baseUrl.trim() ? t('modelFetchNeedsBaseUrl') : undefined}
+                onClick={() => void handleFetchModels()}
+              >
+                {fetchingModels ? t('modelFetching') : t('fetchModels')}
+              </button>
+            </div>
             <div className={styles.modelTags}>
               {draft.models.map((m) => (
                 <button key={m} type="button" className={styles.modelTag} onClick={() => removeModel(m)}>
@@ -315,6 +456,7 @@ export const ModelsSettings = () => {
                 </button>
               ))}
             </div>
+            {fetchError ? <div className={styles.error} role="alert">{fetchError}</div> : null}
             <div className={styles.modelAddRow}>
               <input
                 className={styles.fieldInput}
@@ -336,7 +478,17 @@ export const ModelsSettings = () => {
           </div>
           {error ? <div className={styles.error}>{error}</div> : null}
           <div className={styles.panelActions}>
-            <Button variant="outlined" size="s" onClick={() => { setDraft(emptyDraft()); setEditing(false); setError('') }}>
+            <Button
+              variant="outlined"
+              size="s"
+              onClick={() => {
+                closePicker()
+                setFetchError('')
+                setDraft(emptyDraft())
+                setEditing(false)
+                setError('')
+              }}
+            >
               {t('cancel')}
             </Button>
             <Button variant="primary" size="s" onClick={save}>
@@ -345,6 +497,77 @@ export const ModelsSettings = () => {
           </div>
         </div>
       </div>
+      {candidates ? (
+        <Modal
+          title={t('modelFetchTitle')}
+          closable
+          className={styles.modelPicker}
+          mainClassName={styles.modelPickerMain}
+          onClose={closePicker}
+          footer={
+            <>
+              <Button variant="outlined" size="m" onClick={closePicker}>
+                {t('cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                size="m"
+                disabled={nextModels.length === 0}
+                title={nextModels.length === 0 ? t('modelFetchKeepOne') : undefined}
+                onClick={adoptCandidates}
+              >
+                {t('modelFetchAdopt')}
+              </Button>
+            </>
+          }
+        >
+          <div className={styles.modelPickerDesc}>{t('modelFetchDescription')}</div>
+          <div className={styles.modelPickerToolbar}>
+            <input
+              className={styles.modelPickerSearch}
+              type="search"
+              value={candidateQuery}
+              placeholder={t('modelFetchSearch')}
+              aria-label={t('modelFetchSearch')}
+              onChange={(e) => setCandidateQuery(e.target.value)}
+            />
+            <Button
+              variant="outlined"
+              size="s"
+              disabled={visibleCandidates.length === 0}
+              onClick={toggleAllVisible}
+            >
+              {t(allVisiblePicked ? 'modelFetchDeselectAll' : 'modelFetchSelectAll')}
+            </Button>
+          </div>
+          <div className={styles.modelPickerMeta}>
+            {t('modelFetchSelected', { count: nextModels.length, total: candidates.length })}
+          </div>
+          <div className={styles.modelPickerList}>
+            {visibleCandidates.length === 0 ? (
+              <div className={styles.modelPickerEmpty}>{t('modelFetchNoMatches')}</div>
+            ) : (
+              visibleCandidates.map((candidate) => (
+                <label key={candidate.id} className={styles.modelPickerItem}>
+                  <input
+                    type="checkbox"
+                    checked={isPicked(candidate.id)}
+                    onChange={() => toggleCandidate(candidate.id)}
+                  />
+                  <span className={styles.modelPickerId} title={candidate.name}>
+                    {candidate.id}
+                  </span>
+                  {candidate.name !== candidate.id ? (
+                    <span className={styles.modelPickerName} title={candidate.name}>
+                      {candidate.name}
+                    </span>
+                  ) : null}
+                </label>
+              ))
+            )}
+          </div>
+        </Modal>
+      ) : null}
     </div>
   )
 }

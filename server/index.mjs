@@ -12,6 +12,7 @@ import {
 import { listShares, createShare, deleteShare, getPublicShare, renderSharePage } from './shares.mjs'
 import { createLocalCloudStore } from './local-cloud-store.mjs'
 import { saveCloudConfig, getCloudConfig, deleteCloudConfig, getCloudConfigBytes } from './cloud-config.mjs'
+import { discoverProviderModels } from './model-discovery.mjs'
 
 // 所有登录账号（本机账号 / ParseFlow 账号）统一启用云端保存：
 // 会话按 userId 存在本机 server/data/users/homes/<userId>/cloud/，与平台数据物理隔离
@@ -317,6 +318,18 @@ const handleApi = async (req, res, pathname) => {
     // 统一错误信封为 { error: { message } }，让前端能展示 PF 返回的具体 message
     sendJson(res, result.error ? 401 : 200,
       result.error ? { error: { message: result.error } } : result)
+    return
+  }
+  // 登录后：按草稿配置向提供商查询可用模型列表（服务端代请求，避免浏览器跨域）
+  if (pathname === '/api/provider/models' && req.method === 'POST') {
+    const userId = await verifyToken(extractBearer(req))
+    if (!userId) {
+      sendJson(res, 401, { error: { message: '请先登录' } })
+      return
+    }
+    const input = await parseJson(req)
+    const result = await discoverProviderModels(userId, input)
+    sendJson(res, 200, result)
     return
   }
   // 当前用户 + 云同步接口：必须登录
