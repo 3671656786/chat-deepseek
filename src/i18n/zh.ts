@@ -265,7 +265,7 @@ export const zh = {
   scrollToBottom: '回到底部',
   sharedBy: '{username}分享的对话',
   shareAnonymous: '某用户',
-  shareNotice: '该对话由 {username} 分享，由 AI 生成，请仔细甄别。',
+  shareNotice: '该对话来自分享，由 AI 生成，请仔细甄别。',
   shareInvalid: '分享链接不存在或已过期',
   sharedConversation: '分享的对话',
   shareManageTitle: '已分享的对话',
@@ -381,5 +381,5 @@ export const zh = {
   modelFetchSelected: '已选 {count} / {total} 个模型',
   saving: '保存中…',
   providerSaveFailed: '保存云端配置失败，请检查网络后重试',
-  replyOutline: '回答目录',
+  replyOutline: '对话大纲',
 } as const

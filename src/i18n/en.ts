@@ -274,7 +274,7 @@ export const en = {
   scrollToBottom: 'Back to bottom',
   sharedBy: 'Conversation shared by {username}',
   shareAnonymous: 'a user',
-  shareNotice: 'This conversation was shared by {username}. Content is AI-generated; please verify carefully.',
+  shareNotice: 'This conversation is from a share link. Content is AI-generated; please verify carefully.',
   shareInvalid: 'Share link not found or expired',
   sharedConversation: 'Shared conversation',
   shareManageTitle: 'Your shared conversations',
@@ -390,5 +390,5 @@ export const en = {
   modelFetchSelected: '{count} / {total} models selected',
   saving: 'Saving…',
   providerSaveFailed: 'Failed to save cloud config. Check your connection and try again.',
-  replyOutline: 'Answer outline',
+  replyOutline: 'Conversation outline',
 } satisfies Record<keyof typeof zh, string>

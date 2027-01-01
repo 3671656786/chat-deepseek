@@ -33,11 +33,7 @@ import styles from './MessageList.module.css'
 
 /** 距底部小于该值时视为在底部，流式内容增长时跟随 */
 const STICKY_THRESHOLD = 40
-/** 回答目录：最多收录的标题数，超过时截断 */
-const OUTLINE_LIMIT = 40
 const EMPTY_VERSIONS: MessageVersions = { ids: [], index: -1 }
-
-type OutlineItem = { key: string; text: string; level: number }
 
 export const MessageList = ({
   session,
@@ -69,18 +65,12 @@ export const MessageList = ({
     setPreviousVersions(versions)
   }
   const lastMessageId = messages.at(-1)?.id
-  // 最后一条助手回答：目录卡片只展示它的 h2/h3 小节
-  let lastAssistantId: string | null = null
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    if (messages[i].role === 'assistant') {
-      lastAssistantId = messages[i].id
-      break
-    }
-  }
-  const [outline, setOutline] = useState<OutlineItem[]>([])
-  const outlineNodesRef = useRef<HTMLElement[]>([])
-  const [activeOutline, setActiveOutline] = useState(-1)
-  const outlineVisible = !isMobile && outline.length >= 2
+  // 对话轮次导航（仿官方）：每一轮用户提问一条目，右边缘刻度尺 + 悬停展开
+  const rounds = useMemo(() => messages.filter((m) => m.role === 'user'), [messages])
+  const roundNodesRef = useRef<HTMLElement[]>([])
+  const [activeRound, setActiveRound] = useState(-1)
+  const [outlineOpen, setOutlineOpen] = useState(false)
+  const outlineVisible = !isMobile && rounds.length >= 2
   const [showJumpToBottom, setShowJumpToBottom] = useState(false)
   const scrollToBottom = useCallback(() => {
     const el = scrollRef.current
@@ -128,12 +118,12 @@ export const MessageList = ({
     return () => observer.disconnect()
   }, [isMobile, session.id])
 
-  // 回答目录：从最后一条助手回答的 h2/h3 收集小节，流式期间定时刷新
-  const updateActiveOutline = useCallback(() => {
+  // 当前阅读位置所在轮次：视口顶部线以上最近的用户提问
+  const updateActiveRound = useCallback(() => {
     const scroll = scrollRef.current
-    const nodes = outlineNodesRef.current
+    const nodes = roundNodesRef.current
     if (!scroll || nodes.length === 0) {
-      setActiveOutline(-1)
+      setActiveRound(-1)
       return
     }
     const line = scroll.getBoundingClientRect().top + 120
@@ -143,84 +133,32 @@ export const MessageList = ({
         active = i
       }
     }
-    setActiveOutline(active)
+    setActiveRound(active)
   }, [])
 
+  // 消息渲染后收集各轮提问元素，用于刻度尺高亮与点击跳转
   useEffect(() => {
-    let cancelled = false
-    const collect = () => {
-      if (cancelled) {
-        return
-      }
-      const scroll = scrollRef.current
-      if (!scroll || !lastAssistantId) {
-        outlineNodesRef.current = []
-        setOutline([])
-        setActiveOutline(-1)
-        return
-      }
-      const scope = CSS.escape(lastAssistantId)
-      const scopeSel = `[data-message-id="${scope}"]`
-      let nodes: HTMLElement[] = [
-        ...scroll.querySelectorAll<HTMLElement>(`${scopeSel} h2, ${scopeSel} h3`),
-      ].filter((el) => el.offsetParent !== null && el.textContent?.trim())
-      // 回答没有小节标题时，退化为顶层列表项（如编号清单）作为目录
-      if (nodes.length < 2) {
-        const roots = [
-          ...scroll.querySelectorAll<HTMLElement>(`${scopeSel} .ds-markdown`),
-        ].sort((a, b) => (b.textContent?.length ?? 0) - (a.textContent?.length ?? 0))
-        const root = roots[0]
-        const items = root
-          ? [
-              ...root.querySelectorAll<HTMLElement>(':scope > ol > li, :scope > ul > li'),
-            ].filter((el) => el.offsetParent !== null)
-          : []
-        if (items.length >= 2 && items.length <= 40) {
-          nodes = items
-        }
-      }
-      outlineNodesRef.current = nodes
-      setOutline(
-        nodes.slice(0, OUTLINE_LIMIT).map((el, index) => {
-          const isHeading = /^H[1-6]$/.test(el.tagName)
-          const raw = isHeading
-            ? (el.textContent ?? '')
-            : (el.querySelector('strong')?.textContent ?? el.textContent ?? '')
-          return {
-            key: `${lastAssistantId}:${index}`,
-            text: raw.trim().slice(0, 120),
-            level: el.tagName === 'H3' ? 3 : 2,
-          }
-        })
-      )
-      updateActiveOutline()
-    }
-    collect()
-    if (streaming) {
-      const timer = setInterval(collect, 800)
-      return () => {
-        cancelled = true
-        clearInterval(timer)
-      }
-    }
-    // 非流式时等最终渲染完成后再收集一次
-    const frame = requestAnimationFrame(collect)
-    const timer = setTimeout(collect, 300)
-    return () => {
-      cancelled = true
-      cancelAnimationFrame(frame)
-      clearTimeout(timer)
-    }
-  }, [lastAssistantId, streaming, session.id, updateActiveOutline])
+    const frame = requestAnimationFrame(() => {
+      roundNodesRef.current = rounds.flatMap((message) => {
+        const el = scrollRef.current?.querySelector<HTMLElement>(
+          `[data-message-id="${CSS.escape(message.id)}"]`
+        )
+        return el && el.offsetParent !== null ? [el] : []
+      })
+      updateActiveRound()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [rounds, session.id, lastMessageId, updateActiveRound])
 
-  const jumpToOutline = useCallback((index: number) => {
-    const el = outlineNodesRef.current[index]
+  const jumpToRound = useCallback((index: number) => {
+    const el = roundNodesRef.current[index]
     const scroll = scrollRef.current
     if (!el || !scroll) {
       return
     }
     stickyRef.current = false
-    const top = el.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop - 12
+    const top =
+      el.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop - 16
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (reduceMotion) {
       scroll.scrollTop = top
@@ -317,11 +255,11 @@ export const MessageList = ({
       }
       scrollTopRef.current = el.scrollTop
       setShowJumpToBottom(!stickyRef.current)
-      updateActiveOutline()
+      updateActiveRound()
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => el.removeEventListener('scroll', onScroll)
-  }, [isMobile, scrollToBottom, streaming, updateActiveOutline])
+  }, [isMobile, scrollToBottom, streaming, updateActiveRound])
 
   const lastIndex = messages.length - 1
   const uploadRetryId = getUploadRetryId(messages, streaming)
@@ -362,30 +300,50 @@ export const MessageList = ({
           {footer}
         </div>
         {outlineVisible ? (
-          <div className={styles.replyOutline} role="navigation" aria-label={t('replyOutline')}>
-            {outline.map((item, index) => (
-              <button
-                key={item.key}
-                type="button"
-                className={
-                  clsx(
-                    styles.outlineItem,
-                    item.level === 3 && styles.outlineItemNested,
-                    index === activeOutline && styles.outlineItemActive
-                  )
-                }
-                title={item.text}
-                onClick={() => jumpToOutline(index)}
-              >
-                <span className={styles.outlineText}>{item.text}</span>
-              </button>
-            ))}
+          <div
+            className={styles.roundOutline}
+            onMouseEnter={() => setOutlineOpen(true)}
+            onMouseLeave={() => setOutlineOpen(false)}
+          >
+            {outlineOpen ? (
+              <div className={styles.roundCard} role="navigation" aria-label={t('replyOutline')}>
+                {rounds.map((message, index) => (
+                  <button
+                    key={message.id}
+                    type="button"
+                    className={clsx(
+                      styles.roundItem,
+                      index === activeRound && styles.roundItemActive
+                    )}
+                    title={typeof message.content === 'string' ? message.content : ''}
+                    onClick={() => jumpToRound(index)}
+                  >
+                    <span className={styles.roundText}>
+                      {typeof message.content === 'string' ? message.content : ''}
+                    </span>
+                    <span className={styles.roundDash} />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className={styles.roundRuler} aria-hidden="true">
+                {rounds.map((message, index) => (
+                  <span
+                    key={message.id}
+                    className={clsx(
+                      styles.roundTick,
+                      index === activeRound && styles.roundTickActive
+                    )}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         ) : null}
         {showJumpToBottom ? (
           <button
             type="button"
-            className={clsx(styles.jumpToBottom, outlineVisible && styles.jumpWithOutline)}
+            className={styles.jumpToBottom}
             style={footerHeight > 0 ? { bottom: footerHeight + 12 } : undefined}
             aria-label={t('scrollToBottom')}
             title={t('scrollToBottom')}

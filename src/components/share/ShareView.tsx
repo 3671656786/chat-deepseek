@@ -183,7 +183,21 @@ export const ShareView = ({ shareId }: { shareId: string }) => {
         </aside>
         {sideOpen ? <div className={styles.mask} onClick={() => setSideOpen(false)} /> : null}
         <main className={styles.main}>
-          <div className={styles.notice}>{t('shareNotice', { username: owner })}</div>
+          <div className={styles.notice}>
+            <span className={styles.noticeIcon} aria-hidden="true">
+              <svg width={14} height={14} viewBox="0 0 16 16" fill="none">
+                <circle cx="8" cy="8" r="6.4" stroke="currentColor" strokeWidth="1.3" />
+                <path
+                  d="M8 7.2v3.4"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+                <circle cx="8" cy="5.1" r="0.85" fill="currentColor" />
+              </svg>
+            </span>
+            {t('shareNotice')}
+          </div>
           <div className={styles.messages}>
             <div className={styles.column}>
               {(activeSession.messages || []).map((m) => (
