@@ -1,5 +1,6 @@
 import { formatDate } from '../../utils/format.js'
 import * as db from './db.js'
+import { clearCloudSessions, replaceCloudSessions } from './cloudSync.js'
 import type { ImportProgressCallback } from './history/importArchive.js'
 import { replaceHistory, useChatStore } from './store.js'
 import type { Session } from './types.js'
@@ -48,11 +49,19 @@ export const importHistory = (file: File, onProgress?: ImportProgressCallback): 
   enqueueBackup(async () => {
     const { checkArchiveFormat, importArchive } = await import('./history/importArchive.js')
     await checkArchiveFormat(file)
-    return replaceHistory(() => importArchive(file, onProgress))
+    const count = await replaceHistory(() => importArchive(file, onProgress))
+    // 导入是覆盖语义：云端也替换为本机导入结果，避免旧云端会话在下次同步时被拉回
+    await replaceCloudSessions().catch((error: unknown) => {
+      db.reportStorageError('replace cloud sessions after import')(error)
+    })
+    return count
   })
 
-/** 确认删除后调用：以空历史原子替换全部本地会话与附件，保留 API Key 和其他设置。 */
+/** 确认删除后调用：以空历史原子替换全部本地会话与附件，并清空云端会话；保留 API Key 和其他设置。 */
 export const clearHistory = (): Promise<void> =>
   enqueueBackup(async () => {
     await replaceHistory(async () => {})
+    await clearCloudSessions().catch((error: unknown) => {
+      db.reportStorageError('clear cloud sessions')(error)
+    })
   })

@@ -5,6 +5,7 @@ import {
   useSettings,
   type ModelProvider,
 } from '../../services/settings.js'
+import { flushCloudConfigSave } from '../../services/accountSession.js'
 import { Button } from '../base/Button.js'
 import styles from './Settings.module.css'
 
@@ -162,6 +163,7 @@ export const ModelsSettings = () => {
       ? activeModel
       : (current.id === id ? models[0] : current.models[0] || models[0])
     setProviders(nextProviders, current.id, nextActiveModel)
+    void flushCloudConfigSave()
     setDraft(emptyDraft())
     setEditing(false)
     setError('')
@@ -177,6 +179,7 @@ export const ModelsSettings = () => {
       ? nextProviders[0].models[0] || 'deepseek-flash'
       : activeModel
     setProviders(nextProviders, nextActiveId, nextModel)
+    void flushCloudConfigSave()
   }
 
   return (
@@ -186,7 +189,10 @@ export const ModelsSettings = () => {
         <div key={p.id} className={styles.modelCard}>
           <div className={styles.modelCardInfo}>
             <span className={styles.modelCardName}>{p.name}</span>
-            <span className={styles.modelCardDot} title={p.apiKey ? t('credentialConfigured') : t('credentialMissing')} />
+            <span
+              className={p.apiKey ? styles.modelCardDot : styles.modelCardDotMissing}
+              title={p.apiKey ? t('credentialConfigured') : t('credentialMissing')}
+            />
             <span className={styles.modelCardCount}>
               {p.models.length} {t('modelCount')} · {p.apiKey ? t('credentialConfigured') : t('credentialMissing')}
             </span>

@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { ApiError, verifyApiKey } from '../../services/api/client.js'
 import { classifyApiError } from '../../services/api/errors.js'
 import { setApiKey } from '../../services/settings.js'
+import { flushCloudConfigSave } from '../../services/accountSession.js'
 import { useTranslate } from '../../i18n/index.js'
 
-/** 输入 API Key 后先用 GET /models 校验，通过才保存 */
+/** 输入 API Key 后先用 GET /models 校验，通过才保存（自动加密同步到云端，不落本机） */
 export const useApiKeyForm = (onSaved?: () => void) => {
   const t = useTranslate()
   const [value, setValue] = useState('')
@@ -37,6 +38,7 @@ export const useApiKeyForm = (onSaved?: () => void) => {
     try {
       await verifyApiKey(apiKey)
       setApiKey(apiKey)
+      await flushCloudConfigSave()
       setValue('')
       onSaved?.()
     } catch (e) {

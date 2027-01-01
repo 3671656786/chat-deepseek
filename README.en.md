@@ -4,9 +4,9 @@ English | [简体中文](README.md)
 
 > **Fork notice**: This project is a modified version of [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo), licensed under the MIT License. Original copyright (c) 2026 DeepSeek is retained in [LICENSE](LICENSE). This is an independent fork and is not affiliated with or endorsed by DeepSeek.
 
-A static chat demo powered by the DeepSeek API. No application backend is required: the browser connects directly to the configured API service.
+A chat app powered by the DeepSeek API with a zero-dependency Node backend (static hosting + gateway + accounts + cloud sync). **Sign-in is required**: API keys and model settings live only in your encrypted account cloud config, never in browser localStorage.
 
-Download the archive from [Releases](https://github.com/3671656786/chat-deepseek/releases), extract it, and double-click `index.html` to use it locally without installation or a build. Enter your API key in Settings before your first chat. You can also build from source, see One-click deploy below.
+Download the archive from [Releases](https://github.com/3671656786/chat-deepseek/releases) or build from source (see One-click deploy below). Full functionality requires the backend served by `server/index.mjs` (see Run locally). Enter your API key in Settings after your first sign-in.
 
 ## Getting started
 
@@ -39,11 +39,11 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 
 ## Data and storage
 
-Your API key and settings are stored in the browser's localStorage. Conversations and original attachments are stored in IndexedDB. Local data is isolated by browser profile and site origin. Sending messages, uploading attachments, and using speech features sends the relevant content to the configured API service.
+API keys, models and chat preferences are AES-256-GCM encrypted per account in the server cloud config (`server/data/cloud-configs.json`), never in browser localStorage; only the login token and non-sensitive device preferences are stored locally. Conversations and attachments use a separate IndexedDB per account (`chat-demo-u-<userId>`); signing out clears all local chats, attachments and drafts, and switching accounts leaves no data behind. Cloud sync is always on: streaming upload/download shows chat-count progress, and quota errors (50MB per account) prompt cleanup.
 
 History import and export in Settings use ZIP archives. After confirmation and successful validation, importing replaces all local conversations and attachments. Exports include conversations and locally available original images, but exclude API keys, settings, and original non-image attachments. See the [history import/export documentation (Chinese)](src/services/chat/history/README.md) for the archive format and preservation details.
 
-Settings → Data → Delete all chats clears all local conversations, original attachments, and unsent drafts after confirmation. It stops ongoing replies and returns to a new chat. Your API key and settings are preserved; files already uploaded to the API service are not deleted.
+Settings → Data → Delete all chats clears all local conversations, attachments and unsent drafts for the current account after confirmation, and deletes cloud sessions as well; files already uploaded to the API service are not deleted.
 
 ## One-click deploy (no command line needed)
 
@@ -55,7 +55,7 @@ Not comfortable with the terminal? Just run the script: it checks the environmen
 When it finishes:
 
 - `dist/`: the built static site
-- `chat-deepseek-v<version>-<date>.zip`: a ready-to-share archive; unzip and double-click `index.html` to run locally
+- `chat-deepseek-v<version>-<date>.zip`: frontend static bundle (run with the `server/` backend)
 
 The script asks **whether to start the local server right away** — answer `y` to open the browser preview automatically.
 
@@ -91,21 +91,21 @@ Safety design: `server/data/` (accounts, secret, logs) and `.env` are gitignored
 
 The backend in `server/` uses only Node built-ins:
 
-- **Custom APIs**: Settings → Model API lets you pick a preset (DeepSeek / OpenAI / Anthropic / custom OpenAI-compatible / custom Anthropic-compatible) or enter a custom base URL, protocol, and model name. The API key stays in Settings → Data and is passed via `X-Provider-Config`, never persisted on the server.
+- **Model access**: API keys and model settings are encrypted and saved automatically to the signed-in account cloud. The gateway requires a valid login token, resolves the user's cloud config server-side and only accepts `X-Provider-Id` from the client, so arbitrary keys or upstream URLs cannot be injected.
 - **Model management & quick switching**: Settings → Models lets you add third-party providers from a built-in catalog (20+) or declare a custom API (Provider ID, protocol, base URL, key, model list), with edit/delete. The input area includes a model picker and reasoning effort selector (Low / High / Max).
 - **Session stats & token usage**: A status bar below the input shows turns/steps, TPS, total tokens, cache-hit rate and context usage; click to open the Session stats / Token usage popovers.
-- **Guest gating**: Without signing in, only basic chat features are available; sharing and cloud sync controls are disabled and protected endpoints return 401.
+- **Mandatory sign-in**: signed-out visitors only see the login page and cannot access chats, settings or API keys. Signing out clears local data, and switching accounts never leaks data.
 - **Cross-model compatibility**:  The gateway converts OpenAI / Anthropic upstreams into the app's existing Anthropic SSE event format. Sessions use a canonical format (`schemaVersion: 1`), so switching models keeps the conversation usable.
-- **Accounts & cloud sync**: Settings → Account & Cloud provides sign-up / sign-in (JWT). `/api/cloud/*` is auth-protected; users are stored in `server/data/users.json` (gitignored).
+- **Accounts & cloud sync (always on)**: local accounts (JWT in `server/data/users.json`) or ParseFlow accounts; all `/api/cloud/*` and gateway endpoints require auth. Sync is incremental: initial/manual sync streams down via SSE (`GET /api/cloud/sessions?stream=1`) and uploads only sessions newer than the cloud copy; polling uses a lightweight manifest endpoint. The UI shows live "downloading/uploading n / total" progress bars. Exceeding 50MB returns `QUOTA_EXCEEDED` with a cleanup prompt.
 - **ParseFlow sign-in & cloud sync (implemented)**: With `AUTH_MODE=parseflow`, accounts and cloud storage integrate with [ParseFlow](https://api.xiaoqirui.top/). Register there, create a confidential client under Admin → External Apps, and put the issued `client_id` / `client_secret` in local `.env` (see [.env.example](.env.example) and the [setup example](examples/parseflow-env.md)). The secret stays server-side only.
   - Local sign-up is disabled in PF mode (`/api/auth/register` returns 403 and the UI hides the sign-up button; register & bind on PF first). Password login forwards to PF; **device authorization (passwordless)** is also available (show `user_code`, user confirms in PF User Center, app exchanges credentials + `apiKey`).
-  - Cloud sessions are stored on **this server** under `server/data/users/homes/<userId>/cloud/chat-deepseek/<YYYY-MM>/` (canonical `schemaVersion: 1`, 50MB/user including conversations and cloud config, shown separately); PF only handles authentication. API keys and custom model settings can optionally be saved encrypted (AES-256-GCM) to the cloud for cross-device restore. Each upload verifies the token (cached 60 seconds; failures return 401 and prompt re-sign-in). Sessions upload incrementally on save, backfill on first enable, and pull every 15 seconds / on window focus for cross-device sync.
+  - Cloud sessions are stored on **this server** under `server/data/users/homes/<userId>/cloud/chat-deepseek/<YYYY-MM>/` (canonical `schemaVersion: 1`, 50MB/user including conversations and cloud config, shown separately); PF only handles authentication. API keys and custom model settings are AES-256-GCM encrypted and restored automatically on any device. Each request verifies the token (cached 60 seconds; failures return 401 and prompt re-sign-in). Sessions upload incrementally on save, backfill on sign-in, and poll via manifest every 15 seconds / on window focus.
   - Includes **usage details** (official-style modal with total cost, cache hit/miss/output unit prices, tokens and amounts) and **conversation sharing** (click Share in the top-right or on the last assistant message → `/share/<id>` read-only page styled like the official web app; view active shares and revoke them under Settings → Account & Cloud; stored in `server/data/shares.json`, max 10 active shares per user, 7-day expiry).
   - Top-left **conversation search** popover (recent chats, title filter, keyboard navigation), a **scroll-to-latest** button during streaming, and cloud usage displayed to 0.01 MB.
-  - Default `AUTH_MODE=local` keeps local accounts; unconfigured `/api/cloud/*` returns `501 CLOUD_NOT_CONFIGURED`.
+  - Default `AUTH_MODE=local` uses site accounts with the same full cloud sync support; only PF-specific endpoints are unavailable when PF is not configured.
   - Verify with `node scripts/test-pf-integration.mjs`; full protocol in [CLOUD_INTEGRATION.md](CLOUD_INTEGRATION.md).
 
-> Static-only mode: build with `createConfig({ apiOrigin: 'https://api.deepseek.com' })` and deploy `dist/`; accounts and cloud sync are unavailable in this mode.
+> Note: sign-in is mandatory and the gateway only reads keys server-side, so the app must run together with the `server/` backend. A static-only deployment can only show the login page.
 
 ## Development
 

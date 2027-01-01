@@ -23,7 +23,6 @@ import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
 import { AUTH_EXPIRED_EVENT } from '../services/account.js'
 import { bindCloudSync } from '../services/chat/cloudSyncScheduler.js'
-import { useCloudSyncState } from '../services/chat/cloudSyncState.js'
 import { Button } from '../components/base/Button.js'
 import { setDraftText } from '../services/chat/drafts.js'
 import { sendMessage } from '../services/chat/store.js'
@@ -31,14 +30,67 @@ import { stopReadAloud } from '../services/speech/readAloud.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { closeMobileSider } from '../components/sider/mobileSiderState.js'
 import { MobileSider, Sider } from '../components/sider/Sider.js'
+import {
+  bootstrapAccount,
+  useAccountSession,
+} from '../services/accountSession.js'
+import {
+  AccountErrorView,
+  LoginView,
+  SplashScreen,
+} from '../components/account/LoginView.js'
+import { SyncProgressPanel } from '../components/account/SyncProgressPanel.js'
 import styles from './App.module.css'
 
 const SHARE_ROUTE = /^\/(?:share|s)\/([A-Za-z0-9_-]+)\/?$/
 
-/** /share/<id> 走官方风格的只读分享页，不初始化聊天与 API Key 弹窗 */
+/** /share/<id> 走官方风格的只读分享页；其余页面必须先登录 */
 export const App = () => {
   const shareId = SHARE_ROUTE.exec(window.location.pathname)?.[1]
-  return shareId ? <ShareView shareId={shareId} /> : <MainApp />
+  return shareId ? <ShareView shareId={shareId} /> : <Root />
+}
+
+const Root = () => {
+  const t = useTranslate()
+  const phase = useAccountSession((state) => state.phase)
+  const error = useAccountSession((state) => state.error)
+
+  useEffect(() => {
+    void bootstrapAccount()
+  }, [])
+
+  // 登录失效提示（登录页与主界面都能看到）
+  useEffect(() => {
+    const onExpired = () => showToast({ key: 'authExpired', type: 'error' })
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired)
+  }, [])
+
+  let content
+  if (phase === 'checking') {
+    content = <SplashScreen label={t('splashChecking')} />
+  } else if (phase === 'activating') {
+    content = <SplashScreen label={t('splashRestoring')} />
+  } else if (phase === 'error') {
+    content = (
+      <AccountErrorView
+        message={error || t('sessionLoadFailed')}
+        onRetry={() => void bootstrapAccount(true)}
+      />
+    )
+  } else if (phase === 'guest') {
+    content = <LoginView />
+  } else {
+    content = <MainApp />
+  }
+
+  return (
+    <>
+      {content}
+      <SyncProgressPanel />
+      <Toast />
+    </>
+  )
 }
 
 const MainApp = () => {
@@ -76,21 +128,13 @@ const MainApp = () => {
   useEffect(bindChatPersistence, [])
 
   const accountToken = useSettings((state) => state.accountToken)
-  const cloudSync = useSettings((state) => state.cloudSync)
-  const syncingCloud = useCloudSyncState((state) => state.syncing)
+  // 云端保存始终开启：登录后立即绑定定时增量拉取
   useEffect(() => {
-    if (!accountToken || !cloudSync) {
+    if (!accountToken) {
       return
     }
     return bindCloudSync()
-  }, [accountToken, cloudSync])
-
-  // 云端/分享接口返回 401 时提示重新登录
-  useEffect(() => {
-    const onExpired = () => showToast({ key: 'authExpired', type: 'error' })
-    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
-    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired)
-  }, [])
+  }, [accountToken])
 
   // 搜索结果面板只属于当前会话
   useEffect(closeSearchPanel, [activeId])
@@ -100,8 +144,7 @@ const MainApp = () => {
   useEffect(closeMobileSider, [activeId, isMobile])
 
   useEffect(() => {
-    void initChat()
-    // 首次打开先在设置里输入 API Key
+    // 首次使用尚未配置 API Key 时打开设置
     ensureApiKey()
 
     // 从分享页导入会话并继续对话
@@ -124,73 +167,64 @@ const MainApp = () => {
   }, [])
 
   return (
-    <>
-      <div ref={frameRef} className={styles.frame}>
-        {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
-        <main className={styles.main}>
-          {saveError ? (
-            <div className={styles.saveError} role="alert">
-              <span>{t('sessionSaveFailed')}</span>
-              <Button
-                variant="outlined"
-                size="s"
-                disabled={importingHistory}
-                onClick={retrySaveSessions}
-              >
-                {t('retry')}
-              </Button>
-            </div>
-          ) : null}
-          <div className={styles.content}>
-            {siderCollapsed ? <CollapsedSider /> : null}
-            {!ready || (activeId !== null && !session) ? (
-              <div className={styles.loadingView}>
-                {isMobile ? <MobileHeader /> : null}
-                <div className={styles.loadingState} role="status" aria-live="polite">
-                  <span>
-                    {(!ready ? initError : sessionLoadError)
-                      ? t(!ready ? 'sessionListLoadFailed' : 'sessionLoadFailed')
-                      : t('sessionLoading')}
-                  </span>
-                  {(!ready ? initError : sessionLoadError) ? (
-                    <Button
-                      variant="outlined"
-                      size="m"
-                      onClick={() => {
-                        if (!ready) {
-                          void initChat()
-                        } else if (activeId !== null) {
-                          selectSession(activeId)
-                        }
-                      }}
-                    >
-                      {t('retry')}
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            ) : session ? (
-              <SessionView
-                session={session}
-                streaming={streaming}
-                siderCollapsed={siderCollapsed}
-              />
-            ) : (
-              <Welcome />
-            )}
+    <div ref={frameRef} className={styles.frame}>
+      {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
+      <main className={styles.main}>
+        {saveError ? (
+          <div className={styles.saveError} role="alert">
+            <span>{t('sessionSaveFailed')}</span>
+            <Button
+              variant="outlined"
+              size="s"
+              disabled={importingHistory}
+              onClick={retrySaveSessions}
+            >
+              {t('retry')}
+            </Button>
           </div>
-        </main>
-        <SearchPanel />
-      </div>
-      {syncingCloud ? (
-        <div className={styles.cloudSyncBanner} role="status">
-          <span className={styles.cloudSyncSpinner} />
-          {t('cloudSyncInProgress')}
+        ) : null}
+        <div className={styles.content}>
+          {siderCollapsed ? <CollapsedSider /> : null}
+          {!ready || (activeId !== null && !session) ? (
+            <div className={styles.loadingView}>
+              {isMobile ? <MobileHeader /> : null}
+              <div className={styles.loadingState} role="status" aria-live="polite">
+                <span>
+                  {(!ready ? initError : sessionLoadError)
+                    ? t(!ready ? 'sessionListLoadFailed' : 'sessionLoadFailed')
+                    : t('sessionLoading')}
+                </span>
+                {(!ready ? initError : sessionLoadError) ? (
+                  <Button
+                    variant="outlined"
+                    size="m"
+                    onClick={() => {
+                      if (!ready) {
+                        void initChat()
+                      } else if (activeId !== null) {
+                        selectSession(activeId)
+                      }
+                    }}
+                  >
+                    {t('retry')}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : session ? (
+            <SessionView
+              session={session}
+              streaming={streaming}
+              siderCollapsed={siderCollapsed}
+            />
+          ) : (
+            <Welcome />
+          )}
         </div>
-      ) : null}
+      </main>
+      <SearchPanel />
       <SettingsDialog />
       <ConversationSearch />
-      <Toast />
-    </>
+    </div>
   )
 }

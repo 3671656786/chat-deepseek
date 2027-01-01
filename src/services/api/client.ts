@@ -18,22 +18,12 @@ const ANTHROPIC_BASE_URL = `${API_ORIGIN}/anthropic/v1`
 /** 引用 Files API 上传的图片、调用 Anthropic 兼容 Files API 时必须携带 */
 const FILES_BETA = 'files-api-2025-04-14'
 
-/** 将当前模型接入配置传给后端网关，由其完成协议适配与转发；overrideKey 用于校验尚未保存的新 Key */
-const gatewayHeaders = (overrideKey?: string): Record<string, string> => {
-  const { providers, activeProviderId, activeModel, apiKey, accountToken } = useSettings.getState()
+/** 当前账号登录态 + 选中的提供商 ID；API Key 只保存在服务端，不再随请求下发 */
+const gatewayHeaders = (): Record<string, string> => {
+  const { providers, activeProviderId, accountToken } = useSettings.getState()
   const current = providers.find((p) => p.id === activeProviderId) || providers[0]
-  const config = {
-    template: current?.template || 'deepseek',
-    protocol: current?.protocol || 'anthropic',
-    baseUrl: current?.baseUrl || 'https://api.deepseek.com',
-    model: activeModel || current?.models[0] || 'deepseek-flash',
-    apiKey: overrideKey ?? current?.apiKey ?? apiKey,
-  }
   return {
-    'X-Provider-Config': btoa(unescape(encodeURIComponent(JSON.stringify(config)))).replace(
-      /\+/g,
-      '-'
-    ).replace(/\//g, '_').replace(/=+$/, ''),
+    ...(current?.id ? { 'X-Provider-Id': current.id } : {}),
     ...(accountToken ? { Authorization: `Bearer ${accountToken}` } : {}),
   }
 }
@@ -104,18 +94,16 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
   return response
 }
 
-const anthropicHeaders = (apiKey: string, beta: boolean): Record<string, string> => ({
-  // DeepSeek 兼容接口的鉴权方式，也可使用 Authorization: Bearer。
-  'x-api-key': apiKey,
+const anthropicHeaders = (beta: boolean): Record<string, string> => ({
   // Files API 和通过 file_id 引用图片时必传；纯文本聊天无需携带。
   ...(beta ? { 'anthropic-beta': FILES_BETA } : {}),
 })
 
-/** 用 GET /models 校验 API Key（不产生费用） */
+/** 用 GET /models 校验尚未保存的 API Key（不产生费用，服务端用 X-Verify-Key 覆盖探测） */
 export const verifyApiKey = async (apiKey: string, signal?: AbortSignal): Promise<void> => {
   await request(`${API_ORIGIN}/models`, {
     method: 'GET',
-    headers: { ...gatewayHeaders(apiKey), Authorization: `Bearer ${apiKey}` },
+    headers: { ...gatewayHeaders(), 'X-Verify-Key': apiKey },
     signal,
   })
 }
@@ -125,7 +113,6 @@ export const verifyApiKey = async (apiKey: string, signal?: AbortSignal): Promis
  * purpose 为 null 时不传该字段（图片）；purpose 必须排在 file 之前。
  */
 export const uploadFile = async (
-  apiKey: string,
   file: File,
   purpose: FilePurpose | null,
   signal?: AbortSignal
@@ -137,7 +124,7 @@ export const uploadFile = async (
   form.append('file', purpose === null ? await resizeUploadImage(file, signal) : file)
   const response = await request(`${ANTHROPIC_BASE_URL}/files`, {
     method: 'POST',
-    headers: { ...gatewayHeaders(), ...anthropicHeaders(apiKey, true) },
+    headers: { ...gatewayHeaders(), ...anthropicHeaders(true) },
     body: form,
     signal,
   })
@@ -145,10 +132,10 @@ export const uploadFile = async (
 }
 
 /** DELETE /anthropic/v1/files/{file_id} */
-export const deleteFile = async (apiKey: string, fileId: string): Promise<void> => {
+export const deleteFile = async (fileId: string): Promise<void> => {
   await request(`${ANTHROPIC_BASE_URL}/files/${encodeURIComponent(fileId)}`, {
     method: 'DELETE',
-    headers: { ...gatewayHeaders(), ...anthropicHeaders(apiKey, true) },
+    headers: { ...gatewayHeaders(), ...anthropicHeaders(true) },
   })
 }
 
@@ -164,7 +151,6 @@ const hasFile = (body: CreateMessageRequest) =>
  * ping、保活注释与无法解析的内容不产出；中止请求时抛出 signal 的 AbortError。
  */
 export async function* streamMessage(
-  apiKey: string,
   body: CreateMessageRequest,
   signal: AbortSignal
 ): AsyncGenerator<MessageStreamEvent> {
@@ -172,7 +158,7 @@ export async function* streamMessage(
     method: 'POST',
     headers: {
       ...gatewayHeaders(),
-      ...anthropicHeaders(apiKey, hasFile(body)),
+      ...anthropicHeaders(hasFile(body)),
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },

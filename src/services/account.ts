@@ -1,4 +1,4 @@
-import { setAccount, type AccountUser, type ModelProvider, type ReasoningEffort } from './settings.js'
+import { setAccount, type AccountUser, type CloudConfigPayload } from './settings.js'
 
 export { setAccount } from './settings.js'
 
@@ -14,21 +14,50 @@ export class AuthExpiredError extends Error {
   }
 }
 
+/** 带状态码与业务错误码的请求错误，便于上层区分配额超限等情况 */
+export class HttpError extends Error {
+  readonly status: number
+  readonly code?: string
+
+  constructor(message: string, status: number, code?: string) {
+    super(message)
+    this.name = 'HttpError'
+    this.status = status
+    this.code = code
+  }
+}
+
 /** 区分「账号密码错误（登录接口 401）」与「Token 失效（其他接口 401）」 */
-export const handleUnauthorized = (path: string, status: number, message?: string): never => {
+export const handleUnauthorized = (path: string, status: number, message?: string, code?: string): never => {
   if (status === 401 && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/register')) {
     setAccount(null, null)
     window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT))
     throw new AuthExpiredError()
   }
-  throw new Error(message || `HTTP ${status}`)
+  throw new HttpError(message || `HTTP ${status}`, status, code)
 }
 
-const jsonRequest = async (
+const readError = (data: JsonRecord) => {
+  const raw = data.error
+  if (typeof raw === 'string') {
+    return { message: raw, code: undefined as string | undefined }
+  }
+  if (raw && typeof raw === 'object') {
+    const record = raw as { message?: unknown; code?: unknown }
+    return {
+      message: typeof record.message === 'string' ? record.message : '',
+      code: typeof record.code === 'string' ? record.code : undefined,
+    }
+  }
+  return { message: '', code: undefined as string | undefined }
+}
+
+export const jsonRequest = async (
   path: string,
   body?: unknown,
   token?: string | null,
-  method?: string
+  method?: string,
+  signal?: AbortSignal
 ): Promise<JsonRecord> => {
   const httpMethod = method || (body ? 'POST' : 'GET')
   const response = await fetch(path, {
@@ -38,15 +67,12 @@ const jsonRequest = async (
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
+    ...(signal ? { signal } : {}),
   })
-  const data = (await response.json().catch(() => ({}))) as JsonRecord & {
-    user?: { id: string; username: string }
-    token?: string
-    error?: { message?: string }
-  }
+  const data = (await response.json().catch(() => ({}))) as JsonRecord
   if (!response.ok) {
-    const msg = typeof data.error === 'string' ? data.error : data.error?.message
-    handleUnauthorized(path, response.status, msg)
+    const { message, code } = readError(data)
+    handleUnauthorized(path, response.status, message, code)
   }
   return data
 }
@@ -56,37 +82,51 @@ const str = (value: unknown, fallback = ''): string =>
 const num = (value: unknown, fallback = 0): number =>
   typeof value === 'number' ? value : fallback
 
-export const registerAccount = async (username: string, password: string) => {
+export type AuthResult = { user: AccountUser; token: string }
+
+export const registerAccount = async (username: string, password: string): Promise<AuthResult> => {
   const data = await jsonRequest('/api/auth/register', { username, password })
   const token = str(data.token)
   const user = data.user as AccountUser | undefined
-  if (token && user) {
-    setAccount(token, user)
+  if (!token || !user) {
+    throw new Error('注册响应格式异常')
   }
-  return user
+  return { token, user }
 }
 
-export const loginAccount = async (username: string, password: string) => {
+export const loginAccount = async (username: string, password: string): Promise<AuthResult> => {
   const data = await jsonRequest('/api/auth/login', { username, password })
   const token = str(data.token)
   const user = data.user as AccountUser | undefined
-  if (token && user) {
-    setAccount(token, user)
+  if (!token || !user) {
+    throw new Error('登录响应格式异常')
   }
-  return user
+  return { token, user }
 }
 
-export const logoutAccount = () => setAccount(null, null)
+export const fetchMe = async (token: string) => {
+  const data = await jsonRequest('/api/auth/me', undefined, token)
+  return (data.user as AccountUser | null) || null
+}
 
 /** 云端会话列表；外部云端 API 未配置时会返回 501，由调用方提示「待接入」 */
 export const fetchCloudSessions = async (token: string) =>
   jsonRequest('/api/cloud/sessions', undefined, token)
+
+export const fetchCloudSessionsManifest = async (token: string, signal?: AbortSignal) =>
+  jsonRequest('/api/cloud/sessions/manifest', undefined, token, 'GET', signal)
+
+export const fetchCloudSession = async (token: string, id: string, signal?: AbortSignal) =>
+  jsonRequest(`/api/cloud/sessions/${encodeURIComponent(id)}`, undefined, token, 'GET', signal)
 
 export const saveCloudSession = async (token: string, id: string, session: unknown) =>
   jsonRequest(`/api/cloud/sessions/${encodeURIComponent(id)}`, session, token, 'PUT')
 
 export const deleteCloudSession = async (token: string, id: string) =>
   jsonRequest(`/api/cloud/sessions/${encodeURIComponent(id)}`, undefined, token, 'DELETE')
+
+export const deleteAllCloudSessions = async (token: string) =>
+  jsonRequest('/api/cloud/sessions', undefined, token, 'DELETE')
 
 export type CloudUsage = {
   usedBytes: number
@@ -111,15 +151,8 @@ export const fetchCloudUsage = async (token: string): Promise<CloudUsage> => {
   }
 }
 
-export type CloudConfig = {
-  apiKey: string
-  providers?: ModelProvider[]
-  activeProviderId?: string
-  activeModel?: string
-  reasoningEffort?: ReasoningEffort
-  thinking?: boolean
-  search?: boolean
-  safetyCheck?: boolean
+export type CloudConfig = CloudConfigPayload & {
+  providers?: CloudConfigPayload['providers']
 }
 
 export const fetchCloudConfig = async (token: string) =>

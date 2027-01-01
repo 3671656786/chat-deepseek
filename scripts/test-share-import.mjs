@@ -19,7 +19,7 @@ const req = async (path, method = 'GET', body = null, token = '') => {
 }
 try {
   await delay(900)
-  const reg = await req('/api/auth/register', 'POST', { username: 'shareimp', password: 'test123456' })
+  const reg = await req('/api/auth/register', 'POST', { username: `shareimp_${Date.now()}`, password: 'test123456' })
   assert.equal(reg.status, 201)
   const published = await req('/api/shares', 'POST', {
     username: 'fengqinui',

@@ -77,12 +77,15 @@ const listFiles = (dir) => {
       let info
       try { info = statSync(full) } catch { continue }
       if (info.isDirectory()) walk(full)
-      else if (name.endsWith('.json')) out.push({ path: full, size: info.size })
+      else if (name.endsWith('.json')) out.push({ path: full, size: info.size, mtimeMs: info.mtimeMs, ino: info.ino })
     }
   }
   walk(dir)
   return out
 }
+
+/** 清单缓存：文件大小与 mtime 未变时复用上次解析结果，避免每次轮询都完整 JSON.parse 全部会话 */
+const manifestCache = new Map()
 
 /** 精确匹配文件名，避免 other_sess_1.json 被误认为 sess_1.json */
 const findSessionFile = (dir, key) => {
@@ -135,6 +138,58 @@ export const createLocalCloudStore = () => ({
     }
   },
 
+  /** 轻量清单：只返回 id / updatedAt / 文件大小，供前端判断增量；按 mtime+size 缓存解析结果 */
+  async manifest({ userId }) {
+    safeUser(userId)
+    const files = listFiles(cloudDir(userId))
+    const sessions = []
+    const seen = new Set()
+    for (const item of files) {
+      seen.add(item.path)
+      const cached = manifestCache.get(item.path)
+      if (cached && cached.size === item.size && cached.mtimeMs === item.mtimeMs && cached.ino === item.ino) {
+        sessions.push({ id: cached.id, updatedAt: cached.updatedAt, size: item.size })
+        continue
+      }
+      try {
+        const data = JSON.parse(readFileSync(item.path, 'utf8'))
+        const id = typeof data?.id === 'string' ? data.id : basename(item.path).replace(/\.json$/, '')
+        const updatedAt = Number(data?.updatedAt) || 0
+        manifestCache.set(item.path, { id, updatedAt, size: item.size, mtimeMs: item.mtimeMs, ino: item.ino })
+        sessions.push({ id, updatedAt, size: item.size })
+      } catch {
+        manifestCache.delete(item.path)
+        // 损坏文件跳过，避免影响其它会话
+      }
+    }
+    // 清理已删除文件的缓存，防止长期运行内存增长
+    for (const key of manifestCache.keys()) {
+      if (!seen.has(key)) manifestCache.delete(key)
+    }
+    return { sessions, totalBytes: files.reduce((sum, f) => sum + f.size, 0) }
+  },
+
+  /** 流式逐条产出会话：先发总量，再逐条解析发送，前端可实时显示进度 */
+  async *streamSessions({ userId }) {
+    safeUser(userId)
+    const files = listFiles(cloudDir(userId))
+    const total = files.length
+    const totalBytes = files.reduce((sum, f) => sum + f.size, 0)
+    yield { type: 'start', total, totalBytes }
+    let index = 0
+    for (const item of files) {
+      let session = null
+      try {
+        session = JSON.parse(readFileSync(item.path, 'utf8'))
+      } catch {
+        session = null
+      }
+      index += 1
+      if (!session) continue
+      yield { type: 'session', index, total, size: item.size, session }
+    }
+  },
+
   async handle({ method, path, userId, body }) {
     safeUser(userId)
     const m = /^\/sessions(?:\/([A-Za-z0-9_-]+))?$/.exec(path || '')
@@ -175,6 +230,7 @@ export const createLocalCloudStore = () => ({
         if (usedBytes + Buffer.byteLength(payload) > LIMIT_BYTES) {
           const err = new Error('云端存储已达 50MB 上限，请删除旧会话后再保存')
           err.status = 413
+          err.code = 'QUOTA_EXCEEDED'
           throw err
         }
         atomicWrite(target, payload)

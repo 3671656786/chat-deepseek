@@ -31,7 +31,74 @@ interface ChatDB extends DBSchema {
   filesStaging: { key: string; value: StoredFile }
 }
 
-let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
+let currentUserId: string | null = null
+const dbPromises = new Map<string, Promise<IDBPDatabase<ChatDB>>>()
+
+/** 切换当前数据库所属账号：每个账号独立一个 IndexedDB，物理隔离会话与附件 */
+export const setDbUser = (userId: string | null) => {
+  currentUserId = userId
+}
+
+export const getDbUser = () => currentUserId
+
+const dbName = (userId: string) => `chat-demo-u-${userId}`
+
+const openUserDB = (userId: string) =>
+  openDB<ChatDB>(dbName(userId), DB_VERSION, {
+    upgrade(db, _oldVersion, _newVersion, tx) {
+      // 初始化当前格式需要的存储与索引，不迁移旧消息。
+      for (const name of ['sessions', 'files', 'sessionsStaging', 'filesStaging'] as const) {
+        if (!db.objectStoreNames.contains(name)) {
+          db.createObjectStore(name, { keyPath: 'id' })
+        }
+      }
+      const summaries = db.objectStoreNames.contains('sessionSummaries')
+        ? tx.objectStore('sessionSummaries')
+        : db.createObjectStore('sessionSummaries', { keyPath: 'id' })
+      if (!summaries.indexNames.contains('fileIds')) {
+        summaries.createIndex('fileIds', 'fileIds', { multiEntry: true })
+      }
+    },
+  }).catch((error: unknown) => {
+    // 打开失败后允许界面重试，避免一直复用已拒绝的 Promise。
+    dbPromises.delete(userId)
+    throw error
+  })
+
+// 每个操作拿到连接后立即创建事务；IndexedDB 按创建顺序执行范围重叠的事务，读取总能看到之前发起的写入。
+const getDB = () => {
+  const userId = currentUserId
+  if (!userId) {
+    return Promise.reject(new Error('请先登录'))
+  }
+  let promise = dbPromises.get(userId)
+  if (!promise) {
+    promise = openUserDB(userId)
+    dbPromises.set(userId, promise)
+  }
+  return promise
+}
+
+/** 清空指定账号的全部本机会话与附件（退出登录时调用） */
+export const clearUserData = async (userId: string): Promise<void> => {
+  const db = await (dbPromises.get(userId) ?? openUserDB(userId))
+  const stores = ['sessions', 'sessionSummaries', 'files', 'sessionsStaging', 'filesStaging'] as const
+  const tx = db.transaction(stores, 'readwrite')
+  await Promise.all([...stores.map((name) => tx.objectStore(name).clear()), tx.done])
+}
+
+/** 删除旧版未按账号隔离的共享数据库，避免历史会话残留到新账号 */
+export const deleteLegacyDatabase = () =>
+  new Promise<void>((resolve) => {
+    try {
+      const request = indexedDB.deleteDatabase('chat-demo')
+      request.onsuccess = () => resolve()
+      request.onerror = () => resolve()
+      request.onblocked = () => resolve()
+    } catch {
+      resolve()
+    }
+  })
 
 const storedSummary = (session: Session): StoredSessionSummary => ({
   ...toSessionSummary(session),
@@ -51,29 +118,6 @@ const abortTransaction = (tx: { abort(): void }) => {
     // 事务已因请求失败中止。
   }
 }
-
-// 每个操作拿到连接后立即创建事务；IndexedDB 按创建顺序执行范围重叠的事务，读取总能看到之前发起的写入。
-const getDB = () =>
-  (dbPromise ??= openDB<ChatDB>('chat-demo', DB_VERSION, {
-    upgrade(db, _oldVersion, _newVersion, tx) {
-      // 初始化当前格式需要的存储与索引，不迁移旧消息。
-      for (const name of ['sessions', 'files', 'sessionsStaging', 'filesStaging'] as const) {
-        if (!db.objectStoreNames.contains(name)) {
-          db.createObjectStore(name, { keyPath: 'id' })
-        }
-      }
-      const summaries = db.objectStoreNames.contains('sessionSummaries')
-        ? tx.objectStore('sessionSummaries')
-        : db.createObjectStore('sessionSummaries', { keyPath: 'id' })
-      if (!summaries.indexNames.contains('fileIds')) {
-        summaries.createIndex('fileIds', 'fileIds', { multiEntry: true })
-      }
-    },
-  }).catch((error: unknown) => {
-    // 打开失败后允许界面重试，避免一直复用已拒绝的 Promise。
-    dbPromise = null
-    throw error
-  }))
 
 export const loadSessionSummaries = async (): Promise<SessionSummary[]> =>
   (await (await getDB()).getAll('sessionSummaries')).map(toSessionSummary)

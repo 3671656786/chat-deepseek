@@ -396,3 +396,84 @@
     }
   }
 }
+
+/* 侧边栏底部账号入口：头像 + 用户名，点击进入账号与云端 */
+.accountBtn {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 4px 8px 4px 4px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.18s ease;
+}
+
+.accountBtn:hover {
+  background-color: var(--dsw-specific-sidebar-nav-item-hover);
+}
+
+.accountBtn:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--dsw-alias-button-primary-fill);
+}
+
+.accountAvatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--dsw-static-blue-450), var(--dsw-static-blue-500));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+
+.accountName {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media not all and (min-width: 768px) {
+  .accountBtn {
+    height: 44px;
+    gap: 10px;
+    padding: 4px 8px 4px 4px;
+  }
+
+  .accountAvatar {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+  }
+
+  .accountName {
+    font-size: 15px;
+  }
+}
+
+@media not all and (min-width: 768px) {
+  .mobile {
+    .bottom {
+      padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    }
+  }
+}

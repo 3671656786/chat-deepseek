@@ -22,7 +22,7 @@ const req = async (path, method = 'GET', body = null, token = '') => {
 try {
   await delay(900)
   assert.equal((await req('/api/cloud/config')).status, 401, '未登录禁止访问云端配置')
-  const reg = await req('/api/auth/register', 'POST', { username: 'cfgtest', password: 'test123456' })
+  const reg = await req('/api/auth/register', 'POST', { username: `cfgtest_${Date.now()}`, password: 'test123456' })
   assert.equal(reg.status, 201)
   const token = reg.json.token
   const payload = {

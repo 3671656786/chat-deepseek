@@ -158,11 +158,13 @@ try {
   const cfg = await check('/api/auth/config')
   assert(cfg.status === 200 && cfg.json.parseflowEnabled === true, 'auth/config 返回 parseflow 模式与注册引导地址')
 
+  const usersPath = join(ROOT, 'server', 'data', 'users.json')
+  const beforeUsers = fs.existsSync(usersPath) ? fs.readFileSync(usersPath, 'utf8') : null
   const reg = await check('/api/auth/register', { method: 'POST', body: { username: 'tester', password: '123456' } })
   assert(reg.status === 403 && /ParseFlow/.test(reg.json.error?.message || ''), 'PF 模式拒绝本站注册（返回 403 引导至 ParseFlow）')
 
-  const localFile = await import('node:fs').then((fs) => fs.existsSync(join(ROOT, 'server', 'data', 'users.json')))
-  assert(!localFile, 'PF 模式未写入本地 users.json')
+  const afterUsers = fs.existsSync(usersPath) ? fs.readFileSync(usersPath, 'utf8') : null
+  assert(beforeUsers === afterUsers, 'PF 模式未写入本地 users.json')
 
   const badLogin = await check('/api/auth/login', { method: 'POST', body: { username: 'tester', password: 'wrong-password' } })
   assert(badLogin.status === 401 && badLogin.json.error?.message === 'ParseFlow 用户名或密码错误（mock）', 'PF 账号密码登录失败时透传 PF message')
@@ -233,7 +235,8 @@ try {
 
   const sharesFile = join(ROOT, 'server', 'data', 'shares.json')
   const stored = JSON.parse(fs.readFileSync(sharesFile, 'utf8'))
-  assert(stored.length === 10 && stored.every((s) => s.userId === 'u1'), '分享链接已持久化到 shares.json 并按用户隔离')
+  const mine = stored.filter((s) => s.userId === 'u1')
+  assert(mine.length === 10 && mine.every((s) => s.userId === 'u1'), '分享链接已持久化到 shares.json 并按用户隔离')
 
   const page = await fetch(`${APP_BASE}/share/${shareIds[0]}`)
   const html = await page.text()

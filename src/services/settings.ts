@@ -33,7 +33,24 @@ export type ModelProvider = {
 /** 云端账号信息 */
 export type AccountUser = { id: string; username: string }
 
-/** 本机设置，存 localStorage：API Key、模型接入、账号、语言、主题、位置、朗读音色、开关等 */
+/** 账号云端配置：API Key、模型与对话偏好，加密保存在服务器，按账号隔离 */
+export type CloudConfigPayload = {
+  apiKey?: string
+  providers?: ModelProvider[]
+  activeProviderId?: string
+  activeModel?: string
+  reasoningEffort?: ReasoningEffort
+  thinking?: boolean
+  search?: boolean
+  safetyCheck?: boolean
+}
+
+/**
+ * 应用设置：
+ * - 设备偏好（语言、主题、位置、朗读音色、侧边栏）保存在本机 localStorage；
+ * - 模型接入、API Key、推理等「账号配置」只保存在内存与服务器加密云端，不落本机，
+ *   避免同一浏览器切换账号时泄露上一个账号的密钥与配置。
+ */
 type Settings = {
   apiKey: string | null
   provider: ProviderConfig
@@ -43,7 +60,6 @@ type Settings = {
   reasoningEffort: ReasoningEffort
   accountToken: string | null
   accountUser: AccountUser | null
-  cloudSync: boolean
   locale: Locale
   themePreference: ThemePreference
   location: UserLocation | null
@@ -65,33 +81,48 @@ const DEFAULT_PROVIDER: ProviderConfig = {
 }
 
 const KEYS = {
-  apiKey: 'chat-demo:api-key',
-  provider: 'chat-demo:provider',
-  providers: 'chat-demo:providers',
-  activeProviderId: 'chat-demo:active-provider',
-  activeModel: 'chat-demo:active-model',
-  reasoningEffort: 'chat-demo:reasoning-effort',
   accountToken: 'chat-demo:account-token',
   accountUser: 'chat-demo:account-user',
-  cloudSync: 'chat-demo:cloud-sync',
   locale: 'chat-demo:locale',
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
   ttsVoice: 'chat-demo:tts-voice',
-  thinking: 'chat-demo:thinking',
-  search: 'chat-demo:search',
-  safetyCheck: 'chat-demo:safety-check',
   siderCollapsed: 'chat-demo:sider-collapsed',
 } as const
 
-const readJson = <T>(key: string, fallback: T): T => {
+/** 旧版本写在本机的敏感/账号级配置，启动时彻底清除，避免跨账号残留 */
+const LEGACY_ACCOUNT_KEYS = [
+  'chat-demo:api-key',
+  'chat-demo:provider',
+  'chat-demo:providers',
+  'chat-demo:active-provider',
+  'chat-demo:active-model',
+  'chat-demo:reasoning-effort',
+  'chat-demo:thinking',
+  'chat-demo:search',
+  'chat-demo:safety-check',
+  'chat-demo:cloud-sync',
+  'chat-demo:cloud-auto-dismissed',
+]
+
+const purgeLegacyAccountStorage = () => {
   try {
-    const raw = read(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
+    for (const key of LEGACY_ACCOUNT_KEYS) {
+      localStorage.removeItem(key)
+    }
+    const remove: string[] = []
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i)
+      if (key && key.startsWith('chat-demo:cloud-auto-dismissed:')) {
+        remove.push(key)
+      }
+    }
+    remove.forEach((key) => localStorage.removeItem(key))
   } catch {
-    return fallback
+    // 存储不可用时忽略
   }
 }
+purgeLegacyAccountStorage()
 
 const read = (key: string) => {
   try {
@@ -110,6 +141,15 @@ const write = (key: string, value: string | null) => {
     }
   } catch {
     // 存储不可用时只在内存中生效
+  }
+}
+
+const readJson = <T>(key: string, fallback: T): T => {
+  try {
+    const raw = read(key)
+    return raw ? (JSON.parse(raw) as T) : fallback
+  } catch {
+    return fallback
   }
 }
 
@@ -150,104 +190,81 @@ const initialThemePreference = (): ThemePreference => {
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
-/** 兼容旧配置：首次使用从 provider + apiKey 迁移到多提供商模型库 */
-const initialProviders = (): ModelProvider[] => {
-  const saved = readJson<ModelProvider[] | null>(KEYS.providers, null)
-  if (Array.isArray(saved) && saved.length > 0) {
-    // 清理历史版本写入的展示名与已下线模型名，仅保留官方有效 ID
-    return saved.map((p) => {
-      if (p.id !== 'deepseek') {
-        return p
-      }
-      const valid = (p.models || []).filter((m) => DEEPSEEK_MODELS.includes(m))
-      return { ...p, models: valid.length > 0 ? valid : [...DEEPSEEK_MODELS] }
-    })
-  }
-  const provider = { ...DEFAULT_PROVIDER, ...readJson<Partial<ProviderConfig>>(KEYS.provider, {}) }
-  const models = [...DEEPSEEK_MODELS]
-  return [{
+/** 新账号的默认提供商列表：DeepSeek 为内置，密钥为空，登录后从云端配置恢复 */
+const defaultProviders = (): ModelProvider[] => [
+  {
     id: 'deepseek',
     name: 'DeepSeek API',
-    template: provider.template,
-    protocol: provider.protocol,
-    baseUrl: provider.baseUrl,
-    apiKey: read(KEYS.apiKey) || '',
-    models,
+    template: DEFAULT_PROVIDER.template,
+    protocol: DEFAULT_PROVIDER.protocol,
+    baseUrl: DEFAULT_PROVIDER.baseUrl,
+    apiKey: '',
+    models: [...DEEPSEEK_MODELS],
     builtin: true,
-  }]
-}
+  },
+]
 
-const activeProvider = (providers: ModelProvider[], id: string | null) =>
-  providers.find((p) => p.id === id) || providers[0]
+const providerOf = (provider: ModelProvider): ProviderConfig => ({
+  template: provider.template,
+  protocol: provider.protocol,
+  baseUrl: provider.baseUrl,
+  model: provider.models[0] || DEFAULT_PROVIDER.model,
+})
 
-export const useSettings = create<Settings>(() => {
-  const provider = { ...DEFAULT_PROVIDER, ...readJson<Partial<ProviderConfig>>(KEYS.provider, {}) }
-  const providers = initialProviders()
-  const current = activeProvider(providers, read(KEYS.activeProviderId))
-  let activeModel = read(KEYS.activeModel)
-  if (!activeModel || !current.models.includes(activeModel)) {
-    activeModel = current.models[0] || provider.model
-    write(KEYS.activeModel, activeModel)
-  }
-  const savedEffort = read(KEYS.reasoningEffort)
-  const reasoningEffort: ReasoningEffort =
-    savedEffort === 'low' || savedEffort === 'max' ? savedEffort : 'high'
-  return {
-  apiKey: read(KEYS.apiKey),
-  provider,
-  providers,
-  activeProviderId: current.id,
-  activeModel: activeModel || current.models[0] || provider.model,
-  reasoningEffort,
+export const useSettings = create<Settings>(() => ({
+  apiKey: null,
+  provider: { ...DEFAULT_PROVIDER },
+  providers: defaultProviders(),
+  activeProviderId: 'deepseek',
+  activeModel: 'deepseek-flash',
+  reasoningEffort: 'high',
   accountToken: read(KEYS.accountToken),
   accountUser: readJson<AccountUser | null>(KEYS.accountUser, null),
-  cloudSync: read(KEYS.cloudSync) === 'true',
   locale: initialLocale(),
   location: initialLocation(),
   themePreference: initialThemePreference(),
   ttsVoice: initialTtsVoice(),
-  thinking: read(KEYS.thinking) === 'true',
-  search: read(KEYS.search) === 'true',
-  safetyCheck: read(KEYS.safetyCheck) !== 'false',
+  thinking: false,
+  search: false,
+  safetyCheck: true,
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
-  }
-})
+}))
 
-/** 同步旧字段，保证未迁移的调用方（API Key 校验等）与当前选中提供商一致 */
+export const getActiveProvider = (
+  providers: ModelProvider[] = useSettings.getState().providers,
+  activeProviderId: string = useSettings.getState().activeProviderId
+): ModelProvider =>
+  providers.find((provider) => provider.id === activeProviderId) || providers[0]
+
+/** 同步旧字段，保证未迁移的调用方与当前选中提供商一致 */
 const syncActiveProvider = (providers: ModelProvider[], activeProviderId: string, activeModel: string) => {
-  const current = activeProvider(providers, activeProviderId)
-  const nextProvider: ProviderConfig = {
-    template: current.template,
-    protocol: current.protocol,
-    baseUrl: current.baseUrl,
-    model: activeModel || current.models[0] || DEFAULT_PROVIDER.model,
-  }
-  write(KEYS.provider, JSON.stringify(nextProvider))
-  useSettings.setState({ providers, activeProviderId, activeModel: nextProvider.model, provider: nextProvider, apiKey: current.apiKey || null })
-  write(KEYS.apiKey, current.apiKey || null)
+  const current = getActiveProvider(providers, activeProviderId)
+  const nextProvider: ProviderConfig = { ...providerOf(current), model: activeModel || current.models[0] || DEFAULT_PROVIDER.model }
+  useSettings.setState({
+    providers,
+    activeProviderId,
+    activeModel: nextProvider.model,
+    provider: nextProvider,
+    apiKey: current.apiKey || null,
+  })
 }
 
 export const setProviders = (providers: ModelProvider[], activeProviderId?: string, activeModel?: string) => {
-  write(KEYS.providers, JSON.stringify(providers))
+  const list = providers.length > 0 ? providers : defaultProviders()
   const id = activeProviderId || useSettings.getState().activeProviderId
-  const cur = activeProvider(providers, id)
+  const cur = getActiveProvider(list, id)
   const model = activeModel || (cur.id === useSettings.getState().activeProviderId
     ? useSettings.getState().activeModel
     : cur.models[0] || DEFAULT_PROVIDER.model)
-  write(KEYS.activeProviderId, cur.id)
-  write(KEYS.activeModel, model)
-  syncActiveProvider(providers, cur.id, model)
+  syncActiveProvider(list, cur.id, model)
 }
 
 export const setActiveModel = (providerId: string, model: string) => {
-  write(KEYS.activeProviderId, providerId)
-  write(KEYS.activeModel, model)
   const { providers } = useSettings.getState()
   syncActiveProvider(providers, providerId, model)
 }
 
 export const setReasoningEffort = (reasoningEffort: ReasoningEffort) => {
-  write(KEYS.reasoningEffort, reasoningEffort)
   useSettings.setState({ reasoningEffort })
   if (reasoningEffort !== 'low' && !useSettings.getState().thinking) {
     setThinking(true)
@@ -275,61 +292,117 @@ export const setTtsVoice = (ttsVoice: TtsVoice) => {
   useSettings.setState({ ttsVoice })
 }
 
+/** 修改当前提供商的 API Key（仅保存在内存，随后自动加密保存到云端） */
 export const setApiKey = (apiKey: string | null) => {
-  write(KEYS.apiKey, apiKey)
   const { providers, activeProviderId } = useSettings.getState()
-  const current = activeProvider(providers, activeProviderId)
-  if (current.id === 'deepseek' || !current.apiKey) {
-    const next = providers.map((p) => (p.id === current.id ? { ...p, apiKey: apiKey || '' } : p))
-    write(KEYS.providers, JSON.stringify(next))
-    useSettings.setState({ apiKey, providers: next })
-    return
-  }
-  useSettings.setState({ apiKey })
+  const current = getActiveProvider(providers, activeProviderId)
+  const next = providers.map((provider) =>
+    provider.id === current.id ? { ...provider, apiKey: apiKey || '' } : provider
+  )
+  syncActiveProvider(next, current.id, useSettings.getState().activeModel)
 }
 
 export const setProvider = (provider: ProviderConfig) => {
-  write(KEYS.provider, JSON.stringify(provider))
   useSettings.setState({ provider })
 }
 
 export const setAccount = (token: string | null, user: AccountUser | null) => {
   write(KEYS.accountToken, token)
   write(KEYS.accountUser, user ? JSON.stringify(user) : null)
-  if (!user) {
-    write(KEYS.cloudSync, null)
-  }
   useSettings.setState({
     accountToken: token,
     accountUser: user,
-    cloudSync: user ? useSettings.getState().cloudSync : false,
   })
 }
 
-export const setCloudSync = (cloudSync: boolean) => {
-  if (!useSettings.getState().accountToken) {
-    return
-  }
-  write(KEYS.cloudSync, String(cloudSync))
-  useSettings.setState({ cloudSync })
-}
-
 export const setThinking = (thinking: boolean) => {
-  write(KEYS.thinking, String(thinking))
   useSettings.setState({ thinking })
 }
 
 export const setSearch = (search: boolean) => {
-  write(KEYS.search, String(search))
   useSettings.setState({ search })
 }
 
 export const setSafetyCheck = (safetyCheck: boolean) => {
-  write(KEYS.safetyCheck, String(safetyCheck))
   useSettings.setState({ safetyCheck })
 }
 
 export const setSiderCollapsed = (siderCollapsed: boolean) => {
   write(KEYS.siderCollapsed, String(siderCollapsed))
   useSettings.setState({ siderCollapsed })
+}
+
+/** 从云端配置恢复账号设置（登录 / 切换账号时调用） */
+export const applyCloudConfig = (remote: CloudConfigPayload | null) => {
+  const savedProviders = Array.isArray(remote?.providers) ? remote.providers : []
+  const providers = savedProviders.length > 0
+    ? savedProviders.map((provider) => ({
+        ...provider,
+        apiKey: provider.apiKey || '',
+        models: provider.models?.length ? provider.models : [...DEEPSEEK_MODELS],
+      }))
+    : defaultProviders()
+  const activeProviderId = providers.some((p) => p.id === remote?.activeProviderId)
+    ? String(remote?.activeProviderId)
+    : providers[0].id
+  const current = getActiveProvider(providers, activeProviderId)
+  // 兼容旧版只保存顶层 apiKey 的数据
+  if (!current.apiKey && remote?.apiKey && current.id === 'deepseek') {
+    providers.forEach((p) => {
+      if (p.id === current.id) {
+        p.apiKey = String(remote.apiKey)
+      }
+    })
+  }
+  const activeModel = remote?.activeModel && current.models.includes(remote.activeModel)
+    ? remote.activeModel
+    : current.models[0] || DEFAULT_PROVIDER.model
+  const reasoningEffort: ReasoningEffort =
+    remote?.reasoningEffort === 'low' || remote?.reasoningEffort === 'max'
+      ? remote.reasoningEffort
+      : 'high'
+  useSettings.setState({
+    providers,
+    activeProviderId,
+    activeModel,
+    provider: { ...providerOf(current), model: activeModel },
+    apiKey: current.apiKey || null,
+    reasoningEffort,
+    thinking: typeof remote?.thinking === 'boolean' ? remote.thinking : false,
+    search: typeof remote?.search === 'boolean' ? remote.search : false,
+    safetyCheck: typeof remote?.safetyCheck === 'boolean' ? remote.safetyCheck : true,
+  })
+}
+
+/** 退出登录 / 切换账号时清空账号级设置，防止上一个账号的密钥与模型配置残留 */
+export const resetCloudSettings = () => {
+  const providers = defaultProviders()
+  const current = providers[0]
+  useSettings.setState({
+    apiKey: null,
+    providers,
+    activeProviderId: current.id,
+    activeModel: current.models[0],
+    provider: { ...providerOf(current), model: current.models[0] },
+    reasoningEffort: 'high',
+    thinking: false,
+    search: false,
+    safetyCheck: true,
+  })
+}
+
+/** 收集当前需要同步到云端的账号配置 */
+export const collectCloudConfig = (): CloudConfigPayload => {
+  const state = useSettings.getState()
+  const current = getActiveProvider(state.providers, state.activeProviderId)
+  return {
+    apiKey: current.apiKey || state.apiKey || '',
+    providers: state.providers,
+    activeProviderId: state.activeProviderId,
+    activeModel: state.activeModel,
+    reasoningEffort: state.reasoningEffort,
+    thinking: state.thinking,
+    search: state.search,
+    safetyCheck: state.safetyCheck,
+  }
 }

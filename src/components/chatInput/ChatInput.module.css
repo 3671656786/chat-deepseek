@@ -397,3 +397,22 @@
     height: 32px;
   }
 }
+
+.wrapper {
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.wrapper:focus-within {
+  border-color: rgba(57, 100, 254, 0.4);
+  box-shadow:
+    0 0 0 3px rgba(57, 100, 254, 0.08),
+    0 6px 18px rgba(57, 100, 254, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapper {
+    transition: none;
+  }
+}

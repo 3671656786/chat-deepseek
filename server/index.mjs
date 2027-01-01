@@ -13,10 +13,9 @@ import { listShares, createShare, deleteShare, getPublicShare, renderSharePage }
 import { createLocalCloudStore } from './local-cloud-store.mjs'
 import { saveCloudConfig, getCloudConfig, deleteCloudConfig, getCloudConfigBytes } from './cloud-config.mjs'
 
-// PF 登录模式下启用云端保存：会话存本机 server/data/cloud/<userId>/，PF 仅负责账号鉴权
-if (isParseFlowMode()) {
-  setCloudStore(createLocalCloudStore())
-}
+// 所有登录账号（本机账号 / ParseFlow 账号）统一启用云端保存：
+// 会话按 userId 存在本机 server/data/users/homes/<userId>/cloud/，与平台数据物理隔离
+setCloudStore(createLocalCloudStore())
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -68,23 +67,36 @@ const parseJson = async (req) => {
   }
 }
 
-/** 从请求头读取自定义 Provider 配置（base64url JSON），否则使用默认 Provider */
-const resolveProvider = (req) => {
-  const raw = req.headers['x-provider-config']
-  let custom = null
-  if (raw) {
-    try {
-      custom = JSON.parse(Buffer.from(String(raw), 'base64url').toString('utf8'))
-    } catch {
-      const err = new Error('X-Provider-Config 无效')
-      err.status = 400
-      throw err
-    }
+/**
+ * 解析当前用户的接入配置：密钥与模型只从服务端加密保存的云端配置读取，
+ * 客户端仅传 X-Provider-Id 指定提供商，无法用请求头注入任意密钥或上游地址。
+ * overrideKey 仅用于 /models 校验尚未保存的新 Key。
+ */
+const resolveProvider = (req, userId, overrideKey = '') => {
+  const cloud = getCloudConfig(userId) || {}
+  const providers = Array.isArray(cloud.providers) ? cloud.providers : []
+  const requestedId = String(req.headers['x-provider-id'] || '').trim()
+  const selected =
+    providers.find((p) => p.id === requestedId) ||
+    providers.find((p) => p.id === cloud.activeProviderId) ||
+    providers[0]
+  const base = {
+    ...config.defaultProvider,
+    ...(selected
+      ? {
+          template: selected.template,
+          protocol: selected.protocol,
+          baseUrl: selected.baseUrl,
+          apiKey: selected.apiKey,
+        }
+      : {}),
   }
-  const base = { ...config.defaultProvider, ...(custom || {}) }
-  if (!base.apiKey) {
-    const auth = String(req.headers.authorization || '')
-    base.apiKey = auth.startsWith('Bearer ') ? auth.slice(7).trim() : String(req.headers['x-api-key'] || '')
+  // 兼容旧版仅保存顶层 apiKey 的配置
+  if (!base.apiKey && cloud.apiKey && (!selected || selected.id === 'deepseek')) {
+    base.apiKey = cloud.apiKey
+  }
+  if (overrideKey) {
+    base.apiKey = overrideKey
   }
   const tpl = getTemplate(base.template)
   return {
@@ -94,6 +106,16 @@ const resolveProvider = (req) => {
     messagesPath: base.messagesPath || tpl?.messagesPath || (base.protocol === 'openai' ? '/chat/completions' : '/anthropic/v1/messages'),
     modelsPath: base.modelsPath || tpl?.modelsPath || '/models',
   }
+}
+
+/** 语音工具固定走 DeepSeek 官方接口，密钥取账号云端配置 */
+const resolveToolsProvider = (userId) => {
+  const cloud = getCloudConfig(userId) || {}
+  const providers = Array.isArray(cloud.providers) ? cloud.providers : []
+  const deepseek = providers.find((p) => p.id === 'deepseek')
+  const baseUrl = (deepseek?.baseUrl || config.defaultProvider.baseUrl || 'https://api.deepseek.com').replace(/\/+$/, '')
+  const apiKey = deepseek?.apiKey || cloud.apiKey || ''
+  return { baseUrl, apiKey }
 }
 
 const authHeaders = (provider, extra = {}) => ({
@@ -115,19 +137,50 @@ const relayResponse = async (res, upstream) => {
   res.end()
 }
 
-/** 统一网关：把不同协议的上游转换为前端现有的 Anthropic SSE 事件流 */
+/** 统一网关：必须登录；把不同协议的上游转换为前端现有的 Anthropic SSE 事件流 */
 const handleGateway = async (req, res, pathname) => {
-  const provider = resolveProvider(req)
+  const userId = await verifyToken(extractBearer(req))
+  if (!userId) {
+    sendJson(res, 401, { error: { message: '请先登录', code: 'UNAUTHORIZED' } })
+    return
+  }
 
-  // GET /models：校验 Key 或列出模型；以请求头 Bearer 为准，避免修改 Key 时被已保存的旧 Key 覆盖
+  // GET /models：校验 Key 或列出模型；使用 X-Verify-Key 校验尚未保存的新 Key
   if (pathname === '/models' && req.method === 'GET') {
-    const auth = String(req.headers.authorization || '')
-    const keyToVerify = auth.startsWith('Bearer ') ? auth.slice(7).trim() : provider.apiKey
+    const verifyKey = String(req.headers['x-verify-key'] || '').trim()
+    const provider = resolveProvider(req, userId, verifyKey)
+    if (!provider.apiKey) {
+      sendJson(res, 400, { error: { message: '请先在设置中配置 API Key', code: 'API_KEY_MISSING' } })
+      return
+    }
     const upstream = await fetch(`${provider.baseUrl}${provider.modelsPath}`, {
       method: 'GET',
-      headers: authHeaders({ ...provider, apiKey: keyToVerify }),
+      headers: authHeaders(provider),
     })
     await relayResponse(res, upstream)
+    return
+  }
+
+  // /v1/tools/*（ASR/TTS）：透传到 DeepSeek 官方接口
+  if (pathname.startsWith('/v1/tools/')) {
+    const tools = resolveToolsProvider(userId)
+    if (!tools.apiKey) {
+      sendJson(res, 400, { error: { message: '请先在设置中配置 API Key', code: 'API_KEY_MISSING' } })
+      return
+    }
+    const upstreamUrl = `${tools.baseUrl}${pathname}`
+    const headers = authHeaders(tools, {
+      ...(req.headers['content-type'] ? { 'Content-Type': req.headers['content-type'] } : {}),
+    })
+    const body = req.method === 'POST' ? await readBody(req) : undefined
+    const upstream = await fetch(upstreamUrl, { method: req.method, headers, body })
+    await relayResponse(res, upstream)
+    return
+  }
+
+  const provider = resolveProvider(req, userId)
+  if (!provider.apiKey) {
+    sendJson(res, 400, { error: { message: '请先在设置中配置 API Key', code: 'API_KEY_MISSING' } })
     return
   }
 
@@ -190,18 +243,6 @@ const handleGateway = async (req, res, pathname) => {
     const method = req.method === 'DELETE' ? 'DELETE' : 'POST'
     const body = method === 'POST' ? await readBody(req) : undefined
     const upstream = await fetch(upstreamUrl, { method, headers, body })
-    await relayResponse(res, upstream)
-    return
-  }
-
-  // /v1/tools/*（ASR/TTS）：透传到默认 Provider
-  if (pathname.startsWith('/v1/tools/')) {
-    const upstreamUrl = `${provider.baseUrl}${pathname}`
-    const headers = authHeaders(provider, {
-      ...(req.headers['content-type'] ? { 'Content-Type': req.headers['content-type'] } : {}),
-    })
-    const body = req.method === 'POST' ? await readBody(req) : undefined
-    const upstream = await fetch(upstreamUrl, { method: req.method, headers, body })
     await relayResponse(res, upstream)
     return
   }
@@ -328,8 +369,51 @@ const handleApi = async (req, res, pathname) => {
     if (pathname.startsWith('/api/cloud/')) {
       const store = getCloudStore()
       if (!store) throw cloudNotConfigured()
-      // 统一会话格式透传给外部云存储适配器
       const query = new URL(req.url, `http://${req.headers.host || 'localhost'}`).searchParams
+      // 轻量清单：只返回 id/updatedAt/size，供定时同步判断哪些会话需要拉取
+      if (pathname === '/api/cloud/sessions/manifest' && req.method === 'GET') {
+        if (typeof store.manifest !== 'function') {
+          sendJson(res, 200, { sessions: null })
+          return
+        }
+        sendJson(res, 200, await store.manifest({ userId }))
+        return
+      }
+      // 流式下载全部会话（SSE）：start -> session* -> done，前端逐条写入并更新进度
+      if (
+        pathname === '/api/cloud/sessions' &&
+        req.method === 'GET' &&
+        query.get('stream') === '1' &&
+        typeof store.streamSessions === 'function'
+      ) {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        })
+        const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+        try {
+          for await (const item of store.streamSessions({ userId })) {
+            if (item.type === 'start') {
+              send('start', { total: item.total, totalBytes: item.totalBytes })
+            } else if (item.type === 'session') {
+              send('session', {
+                index: item.index,
+                total: item.total,
+                size: item.size,
+                session: item.session,
+              })
+            }
+          }
+          send('done', { ok: true })
+        } catch (err) {
+          send('error', { message: err.message || '读取云端会话失败', code: err.code })
+        }
+        res.end()
+        return
+      }
+      // 统一会话格式透传给外部云存储适配器
       const result = await store.handle({
         method: req.method,
         path: pathname.slice('/api/cloud'.length),
@@ -425,7 +509,12 @@ const server = createServer(async (req, res) => {
     }
   } catch (err) {
     const status = err.status || (err.cause?.code === 'ECONNREFUSED' ? 502 : 500)
-    sendJson(res, status, { error: { message: err.message || '服务器内部错误' } })
+    sendJson(res, status, {
+      error: {
+        message: err.message || '服务器内部错误',
+        ...(err.code ? { code: err.code } : {}),
+      },
+    })
   }
 })
 

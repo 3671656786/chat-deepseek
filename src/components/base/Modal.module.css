@@ -68,3 +68,37 @@
   gap: 8px;
   margin-top: 20px;
 }
+
+.overlay {
+  animation: modalOverlayIn 0.18s ease both;
+}
+
+.content {
+  animation: modalContentIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes modalOverlayIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalContentIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media not all and (min-width: 768px) {
+  .content {
+    max-width: calc(100vw - 16px);
+  }
+}

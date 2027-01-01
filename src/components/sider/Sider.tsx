@@ -182,24 +182,34 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           </div>
         ) : (
           <div className={styles.bottomRow}>
-            <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
-              <span className={styles.settingsIcon}>
-                <IconSettingsOutline16 />
+            <button
+              type="button"
+              className={styles.accountBtn}
+              title={username}
+              onClick={() => openSettings('account')}
+            >
+              <span className={styles.accountAvatar}>
+                {(username.trim().slice(0, 1) || 'U').toUpperCase()}
               </span>
-              <span className={styles.settingsLabel}>{t('settings')}</span>
+              <span className={styles.accountName}>{username || t('settings')}</span>
             </button>
-            {token ? (
-              <IconButton
-                size="m"
-                icon={<span className={styles.selectIcon}>☑</span>}
-                tooltip={t('shareSelectMode')}
-                tooltipPlacement="bottom"
-                onClick={() => {
-                  setSelectMode(true)
-                  setSelectedIds([])
-                }}
-              />
-            ) : null}
+            <IconButton
+              size="m"
+              icon={<IconSettingsOutline16 />}
+              tooltip={t('settings')}
+              tooltipPlacement="bottom"
+              onClick={() => openSettings('general')}
+            />
+            <IconButton
+              size="m"
+              icon={<span className={styles.selectIcon}>☑</span>}
+              tooltip={t('shareSelectMode')}
+              tooltipPlacement="bottom"
+              onClick={() => {
+                setSelectMode(true)
+                setSelectedIds([])
+              }}
+            />
           </div>
         )}
       </div>

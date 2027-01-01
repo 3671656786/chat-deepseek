@@ -5,6 +5,7 @@ import { ApiError, streamMessage } from '../api/client.js'
 import type { ChatModel, CreateMessageRequest } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import {
+  cancelAllUploads,
   cancelUpload,
   checkImageFileIds,
   describeUploadError,
@@ -236,6 +237,24 @@ export const refreshSessions = async () => {
   set({ sessions: sortSessions(summaries) })
 }
 
+/** 云端拉取到新版本后刷新已缓存的会话（生成中或未落盘的会话不覆盖） */
+export const reloadSession = async (id: string) => {
+  if (getStreamController(id) || unsavedSessions.has(id)) {
+    return
+  }
+  const stored = await db.loadSession(id).catch(() => undefined)
+  if (!stored) {
+    return
+  }
+  const summary = get().sessions.find((session) => session.id === id)
+  const settled = settleInterrupted(normalizeSession(stored))
+  const session = summary && !sameSummary(settled, summary) ? { ...settled, ...summary } : settled
+  touchSession(id)
+  set((state) => (Object.hasOwn(state.sessionCache, id)
+    ? { sessionCache: { ...state.sessionCache, [id]: session } }
+    : state))
+}
+
 export const retrySaveSessions = () => {
   if (!get().importingHistory) {
     unsavedSessions.forEach(persist)
@@ -304,6 +323,42 @@ const settleInterrupted = (session: Session): Session => {
         : m
     ),
   }
+}
+
+/**
+ * 退出登录 / 切换账号时重置内存中的全部会话状态。
+ * 中止进行中的生成与上传、清空草稿与缓存，配合按账号隔离的 IndexedDB，
+ * 确保上一个账号的对话不会出现在新账号中。
+ */
+export const resetChatStore = () => {
+  for (const controller of Object.values(get().streaming)) {
+    controller.abort()
+  }
+  for (const controller of titleRequests) {
+    controller.abort()
+  }
+  titleRequests.clear()
+  historyEpoch += 1
+  initTask = undefined
+  sessionLoads.clear()
+  sessionAccess.clear()
+  unsavedSessions.clear()
+  pendingFiles.clear()
+  deletingSessions.clear()
+  streamFlushes.clear()
+  cancelAllUploads()
+  clearAllDrafts()
+  set({
+    ready: false,
+    initError: false,
+    importingHistory: false,
+    sessions: [],
+    sessionCache: {},
+    sessionLoadErrors: {},
+    sessionSaveErrors: {},
+    activeId: null,
+    streaming: {},
+  })
 }
 
 export const initChat = (): Promise<void> => {
@@ -803,7 +858,7 @@ const saveServerIds = (sessionId: string, serverIds: ReadonlyMap<string, string 
  * 附件的服务端 id：已有直接用；正在上传的等待同一任务；否则读取本地原件补传。
  * 本地也没有原件（导入的文档附件只有元数据）时返回 null，该附件只展示、不进入请求。
  */
-const ensureServerId = async (apiKey: string, file: FileAttachment): Promise<string | null> => {
+const ensureServerId = async (file: FileAttachment): Promise<string | null> => {
   if (file.serverId) {
     return file.serverId
   }
@@ -815,7 +870,7 @@ const ensureServerId = async (apiKey: string, file: FileAttachment): Promise<str
   if (!blob) {
     return null
   }
-  return uploadAttachment(apiKey, file.id, blob, file.name, file.isImage)
+  return uploadAttachment(file.id, blob, file.name, file.isImage)
 }
 
 /** 用会话里的最新消息替换请求快照：重传前会重置附件的 serverId，快照必须跟着更新 */
@@ -845,7 +900,6 @@ const prepareFiles = async (sessionId: string, request: Request, signal: AbortSi
   // 服务端判定 file_id 失效时会清掉会话里的 serverId，先用最新消息替换请求快照，
   // 否则快照里仍是旧 id，补传会直接复用它。
   request = refreshRequest(sessionId, request)
-  const apiKey = useSettings.getState().apiKey ?? ''
   const serverIds = new Map<string, string>()
   // 停止生成立即生效；上传本身不取消（输入框与其他消息可能共用同一任务），完成后照常写回 serverId
   const aborted = new Promise<never>((_, reject) => {
@@ -863,7 +917,7 @@ const prepareFiles = async (sessionId: string, request: Request, signal: AbortSi
   }
   const uploads = Promise.allSettled(
     request.question.files.map(async (file) => {
-      const serverId = await ensureServerId(apiKey, file)
+      const serverId = await ensureServerId(file)
       if (serverId && serverId !== file.serverId) {
         serverIds.set(file.id, serverId)
       }
@@ -891,7 +945,7 @@ const prepareFiles = async (sessionId: string, request: Request, signal: AbortSi
   for (const file of pending.values()) {
     throwIfAborted(signal)
     try {
-      const serverId = await Promise.race([ensureServerId(apiKey, file), aborted])
+      const serverId = await Promise.race([ensureServerId(file), aborted])
       if (serverId) {
         serverIds.set(file.id, serverId)
         saveServerIds(sessionId, new Map([[file.id, serverId]]))
@@ -1034,7 +1088,6 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           latestReminder
         )
         const events = streamMessage(
-          useSettings.getState().apiKey ?? '',
           {
             model: initial.model ?? MODEL,
             system: SYSTEM_PROMPT,
