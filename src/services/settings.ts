@@ -87,7 +87,7 @@ const KEYS = {
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
   ttsVoice: 'chat-demo:tts-voice',
-  siderCollapsed: 'chat-demo:sider-collapsed',
+  siderCollapsed: 'chat-demo:sider-collapsed-v2',
 } as const
 
 /** 旧版本写在本机的敏感/账号级配置，启动时彻底清除，避免跨账号残留 */

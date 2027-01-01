@@ -87,7 +87,7 @@
   cursor: pointer;
 }
 
-@media not all and (min-width: 768px) {
+@media not all and (min-width: 720px) {
   .modal {
     width: 100%;
     height: min(85dvh, 680px);

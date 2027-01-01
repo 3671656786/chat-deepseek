@@ -45,11 +45,13 @@ export const MessageList = ({
 }) => {
   const isMobile = useIsMobile()
   const t = useTranslate()
+  const wrapperRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const stickyRef = useRef(true)
   const scrollTopRef = useRef(0)
   const restoreScrollRef = useRef<{ messageId: string; top: number } | null>(null)
+  const [footerHeight, setFooterHeight] = useState(0)
   const messages = getVisibleMessages(session)
   const [previousVersions, setPreviousVersions] = useState(() =>
     buildMessageVersions(session, new Map())
@@ -73,8 +75,41 @@ export const MessageList = ({
   const jumpToBottom = useCallback(() => {
     stickyRef.current = true
     setShowJumpToBottom(false)
-    scrollToBottom()
-  }, [scrollToBottom])
+    const el = scrollRef.current
+    if (!el) {
+      return
+    }
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduceMotion) {
+      el.scrollTop = el.scrollHeight
+    } else {
+      try {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+      } catch {
+        el.scrollTop = el.scrollHeight
+      }
+    }
+    scrollTopRef.current = el.scrollTop
+  }, [])
+
+  // 输入框高度会随多行文本、附件与移动端键盘变化，回到底部按钮跟随其上方定位
+  useLayoutEffect(() => {
+    const host = wrapperRef.current
+    if (!host) {
+      setFooterHeight(0)
+      return
+    }
+    const footer = host.querySelector<HTMLElement>('[data-session-footer]')
+    if (!footer) {
+      setFooterHeight(0)
+      return
+    }
+    const update = () => setFooterHeight(footer.getBoundingClientRect().height)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(footer)
+    return () => observer.disconnect()
+  }, [isMobile, session.id])
 
   // 内容、键盘和输入框高度变化时，继续遵循当前跟随状态。
   useLayoutEffect(() => {
@@ -111,11 +146,15 @@ export const MessageList = ({
       )
       if (switcher) {
         scroll.scrollTop += switcher.getBoundingClientRect().top - anchor.top
+        setShowJumpToBottom(
+          scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight >= STICKY_THRESHOLD
+        )
       }
       restoreScrollRef.current = null
       return
     }
     stickyRef.current = true
+    setShowJumpToBottom(false)
     scrollToBottom()
   }, [session.id, lastMessageId, scrollToBottom])
 
@@ -154,23 +193,17 @@ export const MessageList = ({
         stickyRef.current = false
       }
       scrollTopRef.current = el.scrollTop
-      setShowJumpToBottom(!stickyRef.current && streaming)
+      setShowJumpToBottom(!stickyRef.current)
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => el.removeEventListener('scroll', onScroll)
   }, [isMobile, scrollToBottom, streaming])
 
-  useEffect(() => {
-    if (!streaming) {
-      setShowJumpToBottom(false)
-    }
-  }, [streaming])
-
   const lastIndex = messages.length - 1
   const uploadRetryId = getUploadRetryId(messages, streaming)
   return (
     <ScrollToBottomContext.Provider value={scrollToBottom}>
-      <div className={styles.wrapper}>
+      <div ref={wrapperRef} className={styles.wrapper}>
         <div ref={isMobile ? undefined : scrollRef} className={styles.container}>
         <div ref={isMobile ? scrollRef : undefined} className={styles.scroll}>
           <div ref={contentRef} className={styles.column}>
@@ -208,6 +241,7 @@ export const MessageList = ({
           <button
             type="button"
             className={styles.jumpToBottom}
+            style={footerHeight > 0 ? { bottom: footerHeight + 12 } : undefined}
             aria-label={t('scrollToBottom')}
             title={t('scrollToBottom')}
             onClick={jumpToBottom}

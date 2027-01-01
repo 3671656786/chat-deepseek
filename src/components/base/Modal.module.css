@@ -97,7 +97,7 @@
   }
 }
 
-@media not all and (min-width: 768px) {
+@media not all and (min-width: 720px) {
   .content {
     max-width: calc(100vw - 16px);
   }

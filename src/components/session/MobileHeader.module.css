@@ -18,7 +18,7 @@
   color: var(--dsw-alias-label-primary);
 }
 
-@media not all and (min-width: 768px) {
+@media not all and (min-width: 720px) {
   .header {
     height: calc(56px + env(safe-area-inset-top));
     padding: calc(8px + env(safe-area-inset-top)) 10px 4px;
