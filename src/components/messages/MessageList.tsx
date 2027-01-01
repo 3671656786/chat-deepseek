@@ -160,18 +160,38 @@ export const MessageList = ({
         return
       }
       const scope = CSS.escape(lastAssistantId)
-      const nodes = [
-        ...scroll.querySelectorAll<HTMLElement>(
-          `[data-message-id="${scope}"] h2, [data-message-id="${scope}"] h3`
-        ),
+      const scopeSel = `[data-message-id="${scope}"]`
+      let nodes: HTMLElement[] = [
+        ...scroll.querySelectorAll<HTMLElement>(`${scopeSel} h2, ${scopeSel} h3`),
       ].filter((el) => el.offsetParent !== null && el.textContent?.trim())
+      // 回答没有小节标题时，退化为顶层列表项（如编号清单）作为目录
+      if (nodes.length < 2) {
+        const roots = [
+          ...scroll.querySelectorAll<HTMLElement>(`${scopeSel} .ds-markdown`),
+        ].sort((a, b) => (b.textContent?.length ?? 0) - (a.textContent?.length ?? 0))
+        const root = roots[0]
+        const items = root
+          ? [
+              ...root.querySelectorAll<HTMLElement>(':scope > ol > li, :scope > ul > li'),
+            ].filter((el) => el.offsetParent !== null)
+          : []
+        if (items.length >= 2 && items.length <= 40) {
+          nodes = items
+        }
+      }
       outlineNodesRef.current = nodes
       setOutline(
-        nodes.slice(0, OUTLINE_LIMIT).map((el, index) => ({
-          key: `${lastAssistantId}:${index}`,
-          text: (el.textContent ?? '').trim().slice(0, 120),
-          level: el.tagName === 'H3' ? 3 : 2,
-        }))
+        nodes.slice(0, OUTLINE_LIMIT).map((el, index) => {
+          const isHeading = /^H[1-6]$/.test(el.tagName)
+          const raw = isHeading
+            ? (el.textContent ?? '')
+            : (el.querySelector('strong')?.textContent ?? el.textContent ?? '')
+          return {
+            key: `${lastAssistantId}:${index}`,
+            text: raw.trim().slice(0, 120),
+            level: el.tagName === 'H3' ? 3 : 2,
+          }
+        })
       )
       updateActiveOutline()
     }
