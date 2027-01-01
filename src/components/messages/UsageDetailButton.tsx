@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import type { MessageUsage } from '../../services/api/types.js'
+import { summarizeUsage } from '../../services/chat/usage.js'
 import { IconButton } from '../base/IconButton.js'
 import { IconRefreshOutline16, IconUsageOutline16 } from '../base/icons.js'
 import { Modal } from '../base/Modal.js'
@@ -10,7 +11,6 @@ import styles from './AssistantMessage.module.css'
 const PRICE_CACHE_HIT = 0.02
 const PRICE_CACHE_MISS = 1
 const PRICE_OUTPUT = 4
-const CONTEXT_LIMIT = 128000
 
 const money = (amount: number) =>
   amount.toFixed(7).replace(/0+$/, '').replace(/\.$/, '') || '0'
@@ -19,19 +19,15 @@ const money = (amount: number) =>
 export const UsageDetailButton = ({ usage }: { usage: MessageUsage }) => {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const hit = usage.cache_read_input_tokens || 0
-  const miss = usage.input_tokens || 0
-  const output = usage.output_tokens || 0
-  const totalTokens = hit + miss + output
-  if (totalTokens <= 0) {
+  const parts = summarizeUsage(usage)
+  if (parts.total <= 0) {
     return null
   }
-  const contextPercent = Math.min(100, Math.round(((hit + miss) / CONTEXT_LIMIT) * 100))
 
   const rows = [
-    { label: t('usageCacheHit'), price: PRICE_CACHE_HIT, tokens: hit },
-    { label: t('usageCacheMiss'), price: PRICE_CACHE_MISS, tokens: miss },
-    { label: t('usageOutput'), price: PRICE_OUTPUT, tokens: output },
+    { label: t('usageCacheHit'), price: PRICE_CACHE_HIT, tokens: parts.cacheRead },
+    { label: t('usageCacheMiss'), price: PRICE_CACHE_MISS, tokens: parts.uncachedInput },
+    { label: t('usageOutput'), price: PRICE_OUTPUT, tokens: parts.output },
   ]
   const totalAmount = rows.reduce((sum, row) => sum + (row.tokens * row.price) / 1_000_000, 0)
 
@@ -80,7 +76,7 @@ export const UsageDetailButton = ({ usage }: { usage: MessageUsage }) => {
           ))}
           <div className={styles.usageFooter}>
             <IconRefreshOutline16 />
-            <span>{t('usageContextUsed', { percent: contextPercent })}</span>
+            <span>{t('usageContextUsed', { percent: Math.round(parts.contextPercent) })}</span>
           </div>
         </Modal>
       ) : null}
